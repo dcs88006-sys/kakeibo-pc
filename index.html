@@ -2086,7 +2086,7 @@
       if (configured === 'auto') {
         return [...FALLBACK_MODELS];
       }
-      return [configured, ...FALLBACK_MODELS.filter((m) => m !== configured)];
+      return [configured];
     }
 
     function onGeminiModelSelectChange() {
@@ -2174,18 +2174,22 @@
       }
     }
 
-    async function callGeminiWithFallback(apiKey, requestBody, onModelAttempt = null) {
+    async function callGeminiWithFallback(apiKey, requestBody, onModelAttempt = null, timeoutMs = 20000) {
       const models = getModelsToTry();
       let lastErrorMsg = '';
       for (const modelName of models) {
         if (onModelAttempt) onModelAttempt(modelName);
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), timeoutMs);
         try {
           const response = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(requestBody)
+            body: JSON.stringify(requestBody),
+            signal: controller.signal
           });
+          clearTimeout(timerId);
           if (response.ok) {
             const data = await response.json();
             return { data, modelUsed: modelName };
@@ -2197,10 +2201,14 @@
             throw new Error(lastErrorMsg);
           }
         } catch (err) {
-          if (err.message && err.message.includes('API key not valid')) {
+          clearTimeout(timerId);
+          if (err.name === 'AbortError') {
+            lastErrorMsg = `[${modelName}] タイムアウト（${Math.round(timeoutMs / 1000)}秒以内）: ネットワーク制限またはサーバー応答遅延です`;
+          } else if (err.message && err.message.includes('API key not valid')) {
             throw err;
+          } else {
+            lastErrorMsg = err.message || lastErrorMsg || 'ネットワーク接続エラー（file://制限やCORSの可能性があります）';
           }
-          lastErrorMsg = err.message || lastErrorMsg || 'ネットワーク接続エラー';
         }
       }
       throw new Error(lastErrorMsg || '利用可能なGeminiモデルに接続できませんでした');
@@ -2229,14 +2237,15 @@
 
       testBtn.disabled = true;
       resultBox.className = 'rounded-lg p-2.5 text-xs bg-blue-50 border border-blue-200 text-blue-700';
-      resultBox.textContent = 'Gemini APIへ接続テスト中...';
+      resultBox.textContent = 'Gemini APIへ接続テスト中（最大12秒で応答確認）...';
       resultBox.classList.remove('hidden');
 
       try {
         const { modelUsed } = await callGeminiWithFallback(
           apiKey,
           { contents: [{ parts: [{ text: 'Reply with OK' }] }] },
-          (m) => { resultBox.textContent = `接続テスト中... (${m})`; }
+          (m) => { resultBox.textContent = `接続テスト中... (${m})`; },
+          12000
         );
         resultBox.className = 'rounded-lg p-2.5 text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium';
         resultBox.textContent = `接続成功！使用可能モデル: ${modelUsed}`;
@@ -2429,7 +2438,8 @@ ${categoryListText}`;
             statusText.textContent = `分割画像(${imagesToSend.length}枚)をAI解析中 (${m})...`;
             percentText.textContent = '75%';
             progressBar.style.width = '75%';
-          }
+          },
+          35000
         );
 
         const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -2541,7 +2551,8 @@ ${categoryListText}`;
             statusText.textContent = `AI解析中 (${m})...`;
             percentText.textContent = '70%';
             progressBar.style.width = '70%';
-          }
+          },
+          30000
         );
 
         const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
