@@ -2264,7 +2264,7 @@
       for (const maj of appState.categories) {
         for (const med of maj.mediums) {
           for (const min of med.minors) {
-            lines.push(`majorId="${maj.id}" (${maj.name}) > mediumId="${med.id}" (${med.name}) > minorId="${min.id}" (${min.name})`);
+            lines.push(`${maj.id}|${med.id}|${min.id}:${maj.name}>${med.name}>${min.name}`);
           }
         }
       }
@@ -2273,7 +2273,7 @@
 
     async function imageElementToJpegBase64(imgElement) {
       const canvas = document.createElement('canvas');
-      const maxDim = 1800;
+      const maxDim = 1150;
       let w = imgElement.naturalWidth || imgElement.width || 800;
       let h = imgElement.naturalHeight || imgElement.height || 1000;
       if (w > maxDim || h > maxDim) {
@@ -2285,7 +2285,7 @@
       canvas.height = h;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(imgElement, 0, 0, w, h);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
       return dataUrl.split(',')[1];
     }
 
@@ -2392,10 +2392,10 @@
         }
 
         const categoryListText = buildCategoryHierarchyPromptText();
-        const promptText = `あなたは日本の家計簿アシスタントです。添付された複数枚の画像は、1枚の長いレシートを上から下へ分割撮影したものです（重なり部分がある場合は重複商品を除いて統合してください）。
-全画像を通して購入日・購入先店舗名・支払方法（読み取れる場合）・購入商品リストを漏れなく抽出し、各商品について以下のカテゴリー一覧から最も適切な majorId, mediumId, minorId を選択してください。割引・値引行がある場合はマイナス金額（例: -50）の明細として抽出するか実支払額ベースで整理し、小計・合計・消費税合計欄・お釣りは商品リストに含めないでください。
+        const promptText = `日本の家計簿アシスタントとして、添付の複数枚の分割レシート画像から重複を除き統合して、購入日・店舗名・支払方法・全商品明細をJSONで抽出してください。
+各商品は以下の「majorId|mediumId|minorId:名称」一覧から最適なIDを選んでください。値引き行はマイナス整数（例:-50）とし、小計・合計・外税消費税合計・お釣りは除外してください。
 
-【利用可能なカテゴリー一覧】
+【カテゴリー一覧】
 ${categoryListText}`;
 
         const { data, modelUsed } = await callGeminiWithFallback(
@@ -2439,7 +2439,7 @@ ${categoryListText}`;
             percentText.textContent = '75%';
             progressBar.style.width = '75%';
           },
-          35000
+          60000
         );
 
         const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -2500,10 +2500,10 @@ ${categoryListText}`;
         const base64Data = await imageElementToJpegBase64(img);
         const categoryListText = buildCategoryHierarchyPromptText();
 
-        const promptText = `あなたは日本の家計簿アシスタントです。添付されたレシート画像を正確に読み取り、購入日・購入先店舗名・支払方法（読み取れる場合）・購入商品リストを抽出してください。
-また、各商品について以下のカテゴリー一覧から最も適切な majorId, mediumId, minorId を選択してください。割引・値引行がある場合はマイナス金額（例: -50）の明細として抽出するか、直前の商品金額から差し引いて実支払額ベースで整理してください。小計・合計・消費税（外税の合計欄）・お釣りは商品リストに含めないでください。
+        const promptText = `日本の家計簿アシスタントとして、添付レシート画像から購入日・店舗名・支払方法・商品明細をJSONで抽出してください。
+各商品は以下の「majorId|mediumId|minorId:名称」一覧から最適なIDを選んでください。値引き行はマイナス整数（例:-50）とし、小計・合計・外税消費税合計・お釣りは除外してください。
 
-【利用可能なカテゴリー一覧】
+【カテゴリー一覧】
 ${categoryListText}`;
 
         const { data, modelUsed } = await callGeminiWithFallback(
@@ -2552,7 +2552,7 @@ ${categoryListText}`;
             percentText.textContent = '70%';
             progressBar.style.width = '70%';
           },
-          30000
+          60000
         );
 
         const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
