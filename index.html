@@ -383,9 +383,15 @@
                   </div>
                   <div class="flex items-center justify-between text-[10px] text-slate-500 px-0.5">
                     <span id="gemini-key-status-badge">Gemini APIキー: 未設定</span>
-                    <button type="button" onclick="openMasterModal('ai')" class="text-brand-600 hover:underline font-bold">
-                      <i class="fa-solid fa-key mr-0.5"></i>APIキー・モデル設定
-                    </button>
+                    <div class="flex items-center gap-2">
+                      <label class="inline-flex items-center gap-1 text-slate-700 font-bold cursor-pointer select-none" title="ONにするとより丁寧に文字・税・合計を照合します">
+                        <input type="checkbox" id="gemini-high-accuracy-mode" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>高精度モード</span>
+                      </label>
+                      <button type="button" onclick="openMasterModal('ai')" class="text-brand-600 hover:underline font-bold">
+                        <i class="fa-solid fa-key mr-0.5"></i>APIキー・モデル設定
+                      </button>
+                    </div>
                   </div>
                   <div id="ocr-progress-box" class="hidden">
                     <div class="flex justify-between text-[10px] text-indigo-700 font-medium mb-1">
@@ -2191,14 +2197,25 @@
 
         // 思考オフ設定付きと標準設定の2パターンで互換性を確保
         const bodiesToTry = [];
+        const useHighAccuracy = Boolean(document.getElementById('gemini-high-accuracy-mode')?.checked);
         if (requestBody.generationConfig) {
-          bodiesToTry.push({
-            ...requestBody,
-            generationConfig: {
-              ...requestBody.generationConfig,
-              thinkingConfig: { thinkingBudget: 0 }
-            }
-          });
+          if (!useHighAccuracy) {
+            bodiesToTry.push({
+              ...requestBody,
+              generationConfig: {
+                ...requestBody.generationConfig,
+                thinkingConfig: { thinkingBudget: 0 }
+              }
+            });
+          } else {
+            bodiesToTry.push({
+              ...requestBody,
+              generationConfig: {
+                ...requestBody.generationConfig,
+                thinkingConfig: { thinkingBudget: 512 }
+              }
+            });
+          }
         }
         bodiesToTry.push(requestBody);
 
@@ -2306,7 +2323,7 @@
 
     async function imageElementToJpegBase64(imgElement) {
       const canvas = document.createElement('canvas');
-      const maxDim = 960;
+      const maxDim = 1500;
       let w = imgElement.naturalWidth || imgElement.width || 800;
       let h = imgElement.naturalHeight || imgElement.height || 1000;
       if (w > maxDim || h > maxDim) {
@@ -2314,6 +2331,30 @@
         w = Math.round(w * ratio);
         h = Math.round(h * ratio);
       }
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.filter = 'contrast(1.12) brightness(1.03)';
+      ctx.drawImage(imgElement, 0, 0, w, h);
+      ctx.filter = 'none';
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      return dataUrl.split(',')[1];
+    }
+
+    function buildReceiptAnalysisPrompt(categoryListText) {
+      return `添付レシート画像を注意深く読み取り、購入日・店舗名・支払方法・商品明細を抽出し、以下のJSON形式のみを出力してください（マークダウン装飾や説明文は一切不要）。
+{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
+
+【高精度読み取り・検算ルール】
+1. レシートに印字された商品名・単価・数量・値引きを1行ずつ正確に読み取ってください（数字の「0/6/8/9」や「1/7」の誤読に注意）。
+2. 数量×単価（例：「2個 @150」なら 300）で計算し、値引き・割引・クーポン・ポイント利用は必ずマイナス整数（例: -50, -100）として独立した明細または該当値引き行として出力してください。
+3. 外税レシートで各商品が税抜表示の場合は、消費税（8%または10%）を加味した実支払額になるよう調整するか、外税行を別明細として含めて、レシートの支払合計金額と明細の合計が大きくズレないように検算してください。
+4. 小計・合計・お預り・お釣り・会員番号・レシートNo.・税率ごとの対象額まとめ行は商品明細から除外してください。
+5. majorId / mediumId / minorId は必ず以下の【分類ID一覧】から最も適切なIDを選んでください。
+
+【分類ID一覧】
+${categoryListText}`;
+    }
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
@@ -2435,12 +2476,7 @@
         }
 
         const categoryListText = buildCategoryHierarchyPromptText();
-        const promptText = `添付の分割レシート画像から重複を除いて統合し、以下のJSON形式のみを出力してください（マークダウン不要）。
-{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
-ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
-
-【分類ID一覧】
-${categoryListText}`;
+        const promptText = buildReceiptAnalysisPrompt(categoryListText);
 
         const { data, modelUsed } = await callGeminiWithFallback(
           apiKey,
@@ -2521,13 +2557,7 @@ ${categoryListText}`;
       try {
         const base64Data = await imageElementToJpegBase64(img);
         const categoryListText = buildCategoryHierarchyPromptText();
-
-        const promptText = `添付レシート画像から購入日・店舗名・支払方法・商品明細を抽出し、以下のJSON形式のみを出力してください（マークダウン不要）。
-{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
-ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
-
-【分類ID一覧】
-${categoryListText}`;
+        const promptText = buildReceiptAnalysisPrompt(categoryListText);
 
         const { data, modelUsed } = await callGeminiWithFallback(
           apiKey,
