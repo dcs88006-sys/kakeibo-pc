@@ -16,15 +16,15 @@
   </script>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Noto Sans JP -->
+  <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- Font Awesome -->
+  <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <!-- Tesseract.js (ブラウザ内OCRエンジン) -->
+  <!-- Tesseract.js (画像レシートOCR用) -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
   <script>
@@ -62,76 +62,102 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #94a3b8;
     }
-    .tab-active {
-      border-bottom: 2px solid #2563eb;
-      color: #2563eb;
-      font-weight: 600;
+    .tree-line {
+      border-left: 2px solid #e2e8f0;
     }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-brand-100 selection:text-brand-700">
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-brand-100 selection:text-brand-700">
 
   <!-- 通知トーストコンテナ -->
-  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none max-w-md w-[92%]"></div>
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- 確認ダイアログモーダル -->
+  <!-- 汎用確認ダイアログモーダル -->
   <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
       <div class="flex items-center gap-3 text-amber-600 mb-3">
         <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
         <h3 id="confirm-title" class="text-lg font-bold text-slate-800">確認</h3>
       </div>
       <p id="confirm-message" class="text-sm text-slate-600 mb-6 leading-relaxed"></p>
       <div class="flex justify-end gap-3">
-        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">キャンセル</button>
-        <button id="confirm-ok-btn" class="px-4 py-2 rounded-lg text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 transition">実行する</button>
+        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">キャンセル</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 transition">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 名称入力プロンプトモーダル -->
+  <div id="prompt-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+      <h3 id="prompt-title" class="text-lg font-bold text-slate-800 mb-3">名称を入力</h3>
+      <input type="text" id="prompt-input" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500 mb-5">
+      <div class="flex justify-end gap-3">
+        <button type="button" id="prompt-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">キャンセル</button>
+        <button type="button" id="prompt-ok-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 transition">決定</button>
       </div>
     </div>
   </div>
 
   <!-- ヘッダーナビゲーション -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
-    <div class="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-brand-600 text-white flex items-center justify-center shadow-xs">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-indigo-600 text-white flex items-center justify-center shadow-sm">
           <i class="fa-solid fa-wallet text-lg"></i>
         </div>
         <div>
-          <h1 class="text-base sm:text-lg font-bold text-slate-800 tracking-tight leading-none">スマート家計簿 Pro</h1>
-          <p class="text-[11px] text-slate-500 mt-0.5 hidden sm:block">大・中・小3階層分類 / レシートOCR読込 / 自動ローカル保存</p>
+          <h1 class="text-lg font-bold text-slate-900 tracking-tight leading-tight">スマート家計簿 <span class="text-brand-600">Pro</span></h1>
+          <p class="text-xs text-slate-500 hidden sm:block">3階層分類（大・中・小）＆レシート自動読込</p>
         </div>
+      </div>
+
+      <!-- 対象年月セレクター -->
+      <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <button onclick="changeMonth(-1)" class="w-8 h-8 rounded-lg hover:bg-white text-slate-600 flex items-center justify-center transition" title="前月">
+          <i class="fa-solid fa-chevron-left text-xs"></i>
+        </button>
+        <div class="flex items-center gap-1.5 px-2">
+          <i class="fa-regular fa-calendar text-brand-600 text-sm"></i>
+          <input type="month" id="current-month-picker" onchange="onMonthPickerChange(this.value)" class="bg-transparent font-bold text-sm text-slate-800 focus:outline-none cursor-pointer">
+        </div>
+        <button onclick="changeMonth(1)" class="w-8 h-8 rounded-lg hover:bg-white text-slate-600 flex items-center justify-center transition" title="翌月">
+          <i class="fa-solid fa-chevron-right text-xs"></i>
+        </button>
+        <button onclick="setTodayMonth()" class="hidden md:inline-flex px-2.5 py-1 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition">
+          今月
+        </button>
       </div>
 
       <!-- アクションボタン群 -->
       <div class="flex items-center gap-2">
-        <button type="button" onclick="openMasterModal('categories')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5 transition">
+        <button onclick="openMasterModal()" class="px-3 py-2 rounded-xl text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition flex items-center gap-2 shadow-2xs">
           <i class="fa-solid fa-sliders text-brand-600"></i>
-          <span>マスタ管理<span class="hidden md:inline">（分類・店舗・支払）</span></span>
+          <span class="hidden md:inline">マスタ管理</span>
         </button>
-
         <div id="data-menu-container" class="relative">
-          <button type="button" id="data-menu-btn" onclick="toggleDataMenu(event)" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5 transition">
+          <button type="button" id="data-menu-btn" onclick="toggleDataMenu(event)" class="px-3 py-2 rounded-xl text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition flex items-center gap-2 shadow-2xs" aria-expanded="false" aria-haspopup="true">
             <i class="fa-solid fa-database text-emerald-600"></i>
-            <span class="hidden sm:inline">データ管理</span>
-            <i class="fa-solid fa-chevron-down text-[10px]"></i>
+            <span class="hidden md:inline">データ入出力</span>
+            <i class="fa-solid fa-chevron-down text-xs text-slate-400"></i>
           </button>
-          <div id="data-menu-dropdown" class="absolute right-0 mt-1 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 hidden z-40">
-            <button type="button" onclick="exportCSV(); closeDataMenu();" class="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2">
-              <i class="fa-solid fa-file-csv text-emerald-600 w-4"></i> CSV形式でダウンロード
+          <div id="data-menu-dropdown" class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 hidden z-40">
+            <button type="button" onclick="exportCSV(); closeDataMenu();" class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+              <i class="fa-solid fa-file-csv text-emerald-600 w-4"></i> CSV形式で出力 (Excel用)
             </button>
-            <button type="button" onclick="exportJSON(); closeDataMenu();" class="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+            <button type="button" onclick="exportJSON(); closeDataMenu();" class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
               <i class="fa-solid fa-download text-brand-600 w-4"></i> バックアップ保存 (JSON)
             </button>
-            <label class="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
+            <label class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
               <i class="fa-solid fa-upload text-amber-600 w-4"></i> バックアップ復元 (JSON)
               <input type="file" id="json-import-input" accept=".json" class="hidden" onchange="importJSON(event); closeDataMenu();">
             </label>
             <div class="border-t border-slate-100 my-1"></div>
-            <button type="button" onclick="resetToSampleData(); closeDataMenu();" class="w-full text-left px-4 py-2 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-2">
-              <i class="fa-solid fa-rotate-left text-slate-500 w-4"></i> サンプルデータ再投入
+            <button type="button" onclick="resetToSampleData(); closeDataMenu();" class="w-full text-left px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 flex items-center gap-2.5">
+              <i class="fa-solid fa-rotate-left text-slate-500 w-4"></i> サンプルデータを再投入
             </button>
-            <button type="button" onclick="clearAllData(); closeDataMenu();" class="w-full text-left px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 flex items-center gap-2">
-              <i class="fa-solid fa-trash-can text-rose-600 w-4"></i> 全データ初期化
+            <button type="button" onclick="clearAllData(); closeDataMenu();" class="w-full text-left px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2.5">
+              <i class="fa-solid fa-trash-can text-rose-600 w-4"></i> 全データを初期化
             </button>
           </div>
         </div>
@@ -139,475 +165,457 @@
     </div>
   </header>
 
-  <!-- メイン2カラムレイアウト -->
-  <main class="max-w-[1600px] mx-auto p-3 sm:p-4 lg:p-5">
-    <div class="flex flex-col lg:flex-row gap-5 items-start">
-
-      <!-- 左側：メインエリア -->
-      <section class="w-full lg:w-[62%] flex flex-col gap-5">
-
-        <!-- 月次切り替え＆サマリーバー -->
-        <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-4">
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="changeMonth(-1)" class="w-9 h-9 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition" title="前月">
-                <i class="fa-solid fa-chevron-left"></i>
-              </button>
-              <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
-                <i class="fa-regular fa-calendar text-brand-600"></i>
-                <input type="month" id="current-month-picker" onchange="onMonthPickerChange(this.value)" class="bg-transparent font-bold text-base text-slate-800 focus:outline-none cursor-pointer">
-              </div>
-              <button type="button" onclick="changeMonth(1)" class="w-9 h-9 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition" title="翌月">
-                <i class="fa-solid fa-chevron-right"></i>
-              </button>
-              <button type="button" onclick="setTodayMonth()" class="px-2.5 py-1.5 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition">
-                今月
-              </button>
-            </div>
-
-            <div class="flex items-center gap-4 sm:gap-6">
-              <div>
-                <div class="text-[11px] text-slate-500 font-medium">月間支出合計</div>
-                <div id="kpi-total-amount" class="text-xl sm:text-2xl font-bold text-slate-900">¥0</div>
-              </div>
-              <div class="h-8 w-px bg-slate-200"></div>
-              <div>
-                <div class="text-[11px] text-slate-500 font-medium">レシート件数 / 明細数</div>
-                <div class="text-sm sm:text-base font-semibold text-slate-700">
-                  <span id="kpi-receipt-count">0</span>件 <span class="text-xs text-slate-400 font-normal">(<span id="kpi-item-count">0</span>品目)</span>
-                </div>
-              </div>
-            </div>
-          </div>
+  <!-- メインコンテンツ -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <!-- サマリーKPIカード -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 mb-1">今月の支出合計</p>
+          <p id="kpi-total-amount" class="text-2xl font-bold text-slate-900">¥0</p>
         </div>
+        <div class="w-12 h-12 rounded-2xl bg-blue-50 text-brand-600 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-yen-sign"></i>
+        </div>
+      </div>
 
-        <!-- 3階層集計パネル -->
-        <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-          <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 mb-1">購入回数（レシート数）</p>
+          <p id="kpi-receipt-count" class="text-2xl font-bold text-slate-900">0件</p>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-receipt"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 mb-1">購入商品点数</p>
+          <p id="kpi-item-count" class="text-2xl font-bold text-slate-900">0点</p>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-basket-shopping"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 mb-1">最多支出（大分類）</p>
+          <p id="kpi-top-category" class="text-lg font-bold text-slate-900 truncate max-w-[150px]">-</p>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-chart-pie"></i>
+        </div>
+      </div>
+    </section>
+
+    <!-- メイン2カラムレイアウト -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 左カラム（7列）：3階層集計 & 履歴一覧 -->
+      <div class="lg:col-span-7 space-y-6">
+
+        <!-- 大分類・中分類・小分類 階層集計パネル -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-sitemap text-brand-600"></i>
-              <h2 class="font-bold text-sm sm:text-base text-slate-800">月間カテゴリー別集計（大分類 ＞ 中分類 ＞ 小分類）</h2>
+              <h2 class="text-base font-bold text-slate-900">大・中・小分類 集計レポート</h2>
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" onclick="expandAllCategories(true)" class="text-xs text-slate-600 hover:text-brand-600 px-2 py-1 rounded hover:bg-slate-200/60 transition">
-                <i class="fa-solid fa-angles-down mr-1"></i>すべて展開
+              <button onclick="expandAllCategories(true)" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+                すべて展開
               </button>
-              <button type="button" onclick="expandAllCategories(false)" class="text-xs text-slate-600 hover:text-brand-600 px-2 py-1 rounded hover:bg-slate-200/60 transition">
-                <i class="fa-solid fa-angles-up mr-1"></i>すべて折りたたむ
+              <button onclick="expandAllCategories(false)" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+                すべて閉じる
               </button>
             </div>
           </div>
 
-          <div class="p-4 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            <div class="xl:col-span-7">
-              <div id="category-hierarchy-container" class="space-y-2"></div>
-            </div>
-
-            <div class="xl:col-span-5 flex flex-col gap-4">
-              <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
-                <h3 class="text-xs font-bold text-slate-600 mb-2 flex items-center justify-between">
-                  <span>大分類 構成比グラフ</span>
-                  <span class="text-[11px] font-normal text-slate-400">クリックで詳細確認</span>
-                </h3>
-                <div class="relative h-48 w-full flex items-center justify-center">
+          <div class="p-6">
+            <!-- グラフ＆支払方法サマリー -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 pb-6 border-b border-slate-100">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">大分類 構成比</h3>
+                <div class="relative h-52 w-full flex items-center justify-center">
                   <canvas id="category-chart"></canvas>
                   <div id="chart-empty-msg" class="hidden text-xs text-slate-400">この月のデータはありません</div>
                 </div>
               </div>
-
-              <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
-                <h3 class="text-xs font-bold text-slate-600 mb-2.5 flex items-center gap-1.5">
-                  <i class="fa-regular fa-credit-card text-brand-600"></i> 支払方法別 集計
-                </h3>
-                <div id="payment-summary-container" class="space-y-2"></div>
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">支払方法別 集計</h3>
+                <div id="payment-summary-container" class="space-y-2.5 max-h-52 overflow-y-auto pr-1"></div>
               </div>
+            </div>
+
+            <!-- 3階層ドリルダウンツリー -->
+            <div>
+              <div class="flex items-center justify-between text-xs text-slate-500 mb-2 px-2">
+                <span>分類階層（クリックで中分類・小分類を展開）</span>
+                <span>金額（構成比）</span>
+              </div>
+              <div id="category-hierarchy-container" class="space-y-2"></div>
             </div>
           </div>
         </div>
 
-        <!-- 購入履歴一覧 -->
-        <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-          <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+        <!-- 購入履歴・明細一覧 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-              <i class="fa-solid fa-receipt text-brand-600"></i>
-              <h2 class="font-bold text-sm sm:text-base text-slate-800">購入履歴一覧</h2>
-              <span id="history-count-badge" class="text-xs bg-brand-100 text-brand-700 font-semibold px-2 py-0.5 rounded-full">0件</span>
+              <i class="fa-solid fa-list-ul text-brand-600"></i>
+              <h2 class="text-base font-bold text-slate-900">購入履歴・明細一覧</h2>
+              <span id="history-count-badge" class="text-xs bg-brand-50 text-brand-700 font-bold px-2.5 py-0.5 rounded-full">0件</span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="relative">
-                <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-2.5 top-1/2 -translate-y-1/2"></i>
-                <input type="text" id="filter-keyword" oninput="renderHistory()" placeholder="商品名・店舗名で検索..." class="pl-7 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500 w-40 sm:w-48">
+            <!-- 検索・絞り込み -->
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div class="relative flex-1 sm:w-44">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="filter-keyword" oninput="renderHistory()" placeholder="店舗・商品名で検索..." class="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
               </div>
-              <select id="filter-major-cat" onchange="renderHistory()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+              <select id="filter-major-cat" onchange="renderHistory()" class="text-xs border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white focus:outline-none focus:border-brand-500">
                 <option value="">すべての大分類</option>
               </select>
-              <select id="filter-payment" onchange="renderHistory()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+              <select id="filter-payment" onchange="renderHistory()" class="text-xs border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white focus:outline-none focus:border-brand-500">
                 <option value="">すべての支払方法</option>
               </select>
             </div>
           </div>
 
-          <div id="receipt-history-list" class="divide-y divide-slate-200 max-h-[650px] overflow-y-auto"></div>
+          <div id="receipt-history-list" class="divide-y divide-slate-100 max-h-[650px] overflow-y-auto"></div>
         </div>
 
-      </section>
+      </div>
 
-      <!-- 右側：固定パネル（1回の購入の登録・レシート読込） -->
-      <aside class="w-full lg:w-[38%] lg:sticky lg:top-[72px] bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
-        <div id="entry-panel-header" class="px-4 py-3 bg-brand-600 text-white flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <i class="fa-solid fa-cart-plus text-lg"></i>
-            <h2 id="entry-panel-title" class="font-bold text-base">1回の購入を登録</h2>
-          </div>
-          <div class="flex items-center gap-2">
-            <span id="editing-badge" class="hidden text-[11px] bg-amber-400 text-slate-900 font-bold px-2 py-0.5 rounded-full">編集中</span>
-            <button type="button" onclick="resetReceiptForm()" class="text-xs bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-lg transition">
-              新規クリア
+      <!-- 右カラム（5列）：新規購入登録 & レシートOCR読込フォーム -->
+      <div class="lg:col-span-5 lg:sticky lg:top-22 space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <i class="fa-solid fa-pen-to-square text-brand-400"></i>
+              <h2 id="form-panel-title" class="text-base font-bold">購入データの登録</h2>
+              <span id="editing-badge" class="hidden text-[11px] bg-amber-400 text-slate-950 font-bold px-2 py-0.5 rounded-full">編集中</span>
+            </div>
+            <button type="button" onclick="resetReceiptForm()" class="text-xs text-slate-300 hover:text-white underline">
+              フォームをクリア
             </button>
           </div>
-        </div>
 
-        <div class="p-4 max-h-[calc(100vh-135px)] overflow-y-auto space-y-4">
-
-          <!-- レシート読込みアコーディオン -->
-          <div class="border border-slate-200 rounded-xl bg-slate-50/70 overflow-hidden">
-            <button type="button" onclick="toggleReceiptReader()" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-100/80 transition">
-              <div class="flex items-center gap-2">
-                <span class="w-6 h-6 rounded-md bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs">
-                  <i class="fa-solid fa-camera"></i>
+          <div class="p-6 space-y-5">
+            <!-- レシート読込アコーディオン / ツールボックス -->
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <i class="fa-solid fa-camera text-brand-600"></i> レシート読込（画像OCR / テキスト貼り付け）
                 </span>
-                <div>
-                  <div class="text-xs font-bold text-slate-800">レシート読込み・自動入力（AI / OCR / テキスト解析）</div>
-                  <div class="text-[10px] text-slate-500">画像アップロードまたはカメラ撮影で自動明細化</div>
+                <div class="flex items-center gap-1">
+                  <button type="button" id="tab-ocr-image" onclick="switchReceiptImportTab('image')" class="text-xs px-2.5 py-1 rounded-lg bg-brand-600 text-white font-medium">画像から</button>
+                  <button type="button" id="tab-ocr-text" onclick="switchReceiptImportTab('text')" class="text-xs px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 font-medium">テキストから</button>
                 </div>
               </div>
-              <i id="receipt-reader-chevron" class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform"></i>
-            </button>
 
-            <div id="receipt-reader-body" class="hidden px-3.5 pb-3.5 pt-1 border-t border-slate-200/80 space-y-3">
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" onclick="document.getElementById('receipt-image-input').click()" class="py-2 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer">
-                  <i class="fa-solid fa-folder-open text-brand-600"></i>
-                  <span>画像ファイル選択</span>
-                </button>
-                <button type="button" id="start-camera-btn" onclick="startReceiptCamera()" class="py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer">
-                  <i class="fa-solid fa-camera"></i>
-                  <span>カメラで撮影</span>
-                </button>
-              </div>
-
-              <!-- Webカメラ ライブプレビュー -->
-              <div id="camera-capture-box" class="hidden bg-slate-900 rounded-xl overflow-hidden border border-slate-700 shadow-inner">
-                <div class="relative aspect-4/3 bg-black flex items-center justify-center overflow-hidden">
-                  <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-                  <div class="absolute inset-4 border-2 border-dashed border-emerald-400/80 rounded-lg pointer-events-none flex flex-col justify-between p-2">
-                    <span class="self-start bg-black/60 text-emerald-300 text-[10px] font-medium px-2 py-0.5 rounded">
-                      レシートの枠を合わせてください
-                    </span>
-                    <span class="self-end bg-black/60 text-white/80 text-[10px] px-2 py-0.5 rounded">
-                      明るい場所で水平に撮影
-                    </span>
+              <!-- 画像OCRパネル -->
+              <div id="receipt-import-image-panel" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button type="button" onclick="startReceiptCamera()" class="py-3 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition">
+                    <i class="fa-solid fa-camera text-sm"></i>
+                    <span>カメラでレシート撮影</span>
+                  </button>
+                  <div id="receipt-dropzone" onclick="document.getElementById('receipt-image-input').click()" class="border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-xl py-2.5 px-3 text-center cursor-pointer transition bg-white flex flex-col items-center justify-center">
+                    <input type="file" id="receipt-image-input" accept="image/*" class="hidden" onchange="handleReceiptImageUpload(event)">
+                    <p class="text-xs font-bold text-slate-700"><i class="fa-regular fa-image text-brand-600 mr-1"></i>画像ファイル選択</p>
+                    <p class="text-[10px] text-slate-400">ドラッグ＆ドロップも可</p>
                   </div>
-                  <button type="button" id="switch-camera-btn" onclick="switchReceiptCamera()" class="hidden absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white text-xs flex items-center justify-center transition" title="カメラ切替">
-                    <i class="fa-solid fa-camera-rotate"></i>
-                  </button>
                 </div>
-                <div class="p-2.5 bg-slate-800 flex items-center justify-between gap-2">
-                  <button type="button" onclick="stopReceiptCamera()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition">
-                    <i class="fa-solid fa-xmark mr-1"></i>閉じる
-                  </button>
-                  <button type="button" onclick="captureReceiptPhoto()" class="flex-1 py-2 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer">
-                    <i class="fa-solid fa-camera"></i>
-                    <span>シャッターを切る（撮影して解析）</span>
-                  </button>
-                </div>
-              </div>
-              <canvas id="camera-capture-canvas" class="hidden"></canvas>
 
-              <!-- 画像ドロップ＆プレビュー -->
-              <div id="drop-zone" onclick="document.getElementById('receipt-image-input').click()" class="border-2 border-dashed border-slate-300 hover:border-brand-500 bg-white rounded-lg p-3 text-center cursor-pointer transition">
-                <input type="file" id="receipt-image-input" accept="image/*" class="hidden" onchange="handleReceiptImageUpload(event)">
-                <div id="drop-zone-placeholder" class="py-1">
-                  <i class="fa-solid fa-cloud-arrow-up text-xl text-brand-500 mb-1"></i>
-                  <p class="text-xs font-medium text-slate-700">ドラッグ＆ドロップでレシート画像を追加</p>
-                  <p class="text-[10px] text-slate-400 mt-0.5">JPG / PNG 対応・画像を見ながらAI解析やOCR読取が可能</p>
+                <!-- ライブカメラ撮影ボックス -->
+                <div id="camera-capture-box" class="hidden bg-slate-900 rounded-xl overflow-hidden border border-slate-700">
+                  <div class="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
+                    <video id="camera-video" autoplay playsinline muted class="w-full h-full object-contain"></video>
+                    <div class="absolute inset-3 border-2 border-dashed border-emerald-400/80 rounded-xl pointer-events-none flex items-start justify-between p-2">
+                      <span class="bg-black/65 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded">レシート全体を枠内に収めてください</span>
+                    </div>
+                  </div>
+                  <div class="p-2.5 bg-slate-800 flex items-center justify-end gap-2">
+                    <button type="button" onclick="stopReceiptCamera()" class="px-3 py-1.5 rounded-lg bg-slate-700 text-slate-200 text-xs font-bold">閉じる</button>
+                    <button type="button" onclick="captureReceiptPhoto()" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center gap-1.5">
+                      <i class="fa-solid fa-camera"></i><span>撮影して解析</span>
+                    </button>
+                  </div>
                 </div>
-                <div id="receipt-preview-wrapper" class="hidden space-y-2" onclick="event.stopPropagation()">
-                  <div class="relative max-h-48 overflow-auto rounded border border-slate-200 bg-slate-900/5">
-                    <img id="receipt-preview-img" src="" alt="レシートプレビュー" class="mx-auto max-h-48 object-contain">
-                    <button type="button" onclick="clearReceiptImage()" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-800/80 text-white text-xs hover:bg-rose-600 flex items-center justify-center" title="画像を閉じる">
+                <canvas id="camera-capture-canvas" class="hidden"></canvas>
+
+                <div id="receipt-preview-wrapper" class="hidden space-y-2">
+                  <div class="relative max-h-44 overflow-auto rounded-lg border border-slate-200 bg-slate-900/5">
+                    <img id="receipt-preview-img" src="" alt="レシートプレビュー" class="mx-auto max-h-44 object-contain">
+                    <button type="button" onclick="clearReceiptImage()" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-800/80 text-white text-xs flex items-center justify-center hover:bg-slate-900">
                       <i class="fa-solid fa-xmark"></i>
                     </button>
                   </div>
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/80">
-                    <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer select-none">
-                      <input type="checkbox" id="ocr-enhance-contrast" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                  <div class="flex items-center justify-between text-[11px] text-slate-600 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                      <input type="checkbox" id="ocr-enhance-contrast" checked class="rounded text-brand-600 focus:ring-brand-500">
                       <span>文字くっきり補正（標準OCR用）</span>
                     </label>
-                    <button type="button" onclick="retakeReceiptCamera()" class="text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1">
-                      <i class="fa-solid fa-rotate-right"></i> カメラで撮り直す
-                    </button>
+                    <span class="text-slate-400">Gemini AIは高精度解析</span>
                   </div>
-                  <!-- 長いレシート用：複数枚（上半分・下半分など）キュー -->
-                  <div id="multi-receipt-queue-box" class="bg-indigo-50/70 border border-indigo-200/90 rounded-lg p-2 space-y-1.5">
-                    <div class="flex items-center justify-between gap-1.5">
-                      <span class="text-[11px] font-bold text-indigo-900">
+                  <!-- 長いレシート用：複数枚（上半分・下半分など）ストック -->
+                  <div class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-bold text-indigo-950">
                         <i class="fa-solid fa-layer-group mr-1 text-indigo-600"></i>
-                        長いレシート分割ストック: <span id="queued-receipt-count">0</span>枚
+                        分割ストック: <span id="queued-receipt-count">0</span>枚
                       </span>
-                      <div class="flex items-center gap-1">
-                        <button type="button" onclick="addCurrentPreviewToQueueAndCamera()" class="px-2 py-1 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 rounded text-[10px] font-bold transition cursor-pointer">
-                          <i class="fa-solid fa-plus mr-0.5"></i>この画像を保存して次を撮る
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="addCurrentPreviewToQueueAndCamera()" class="px-2.5 py-1 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 rounded-lg text-[10px] font-bold transition">
+                          <i class="fa-solid fa-plus mr-0.5"></i>保存して次を撮る
                         </button>
-                        <button type="button" id="clear-receipt-queue-btn" onclick="clearReceiptQueue()" class="hidden px-2 py-1 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded text-[10px] font-bold transition cursor-pointer">
+                        <button type="button" id="clear-receipt-queue-btn" onclick="clearReceiptQueue()" class="hidden px-2 py-1 bg-white text-rose-600 border border-rose-200 rounded-lg text-[10px] font-bold">
                           クリア
                         </button>
                       </div>
                     </div>
                     <div id="queued-receipt-thumbnails" class="hidden flex items-center gap-1.5 overflow-x-auto py-0.5"></div>
-                    <button type="button" id="analyze-queued-receipts-btn" onclick="analyzeQueuedReceiptsWithGemini()" class="hidden w-full py-1.5 px-2.5 bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-bold rounded-lg flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer">
+                    <button type="button" id="analyze-queued-receipts-btn" onclick="analyzeQueuedReceiptsWithGemini()" class="hidden w-full py-2 px-3 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
                       <i class="fa-solid fa-wand-magic-sparkles"></i>
                       <span>ストックした全画像（<span id="queued-analyze-count">0</span>枚）をまとめてAI解析</span>
                     </button>
                   </div>
-                  <div class="flex items-center justify-between gap-2">
-                    <button type="button" id="run-ai-ocr-btn" onclick="runGeminiReceiptAnalysis()" class="flex-1 py-2 px-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" id="run-ai-ocr-btn" onclick="runGeminiReceiptAnalysis()" class="py-2 px-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs">
                       <i class="fa-solid fa-wand-magic-sparkles"></i>
                       <span>AI高精度解析 (Gemini)</span>
                     </button>
-                    <button type="button" id="run-ocr-btn" onclick="runReceiptOCR()" class="py-2 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1 transition cursor-pointer" title="APIキー不要のブラウザ内OCR">
+                    <button type="button" id="run-ocr-btn" onclick="runReceiptOCR()" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5">
                       <i class="fa-solid fa-font"></i>
-                      <span>標準OCR</span>
+                      <span>標準OCR (オフライン)</span>
                     </button>
                   </div>
-                  <div class="flex items-center justify-between text-[10px] text-slate-500 px-0.5">
+                  <div class="flex items-center justify-between text-[11px] text-slate-500 px-1">
                     <span id="gemini-key-status-badge">Gemini APIキー: 未設定</span>
-                    <div class="flex items-center gap-2">
-                      <label class="inline-flex items-center gap-1 text-slate-700 font-bold cursor-pointer select-none" title="ONにするとより丁寧に文字・税・合計を照合します">
-                        <input type="checkbox" id="gemini-high-accuracy-mode" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <div class="flex items-center gap-2.5">
+                      <label class="inline-flex items-center gap-1 cursor-pointer select-none text-slate-700 font-medium">
+                        <input type="checkbox" id="gemini-high-accuracy-mode" checked class="rounded text-brand-600 focus:ring-brand-500">
                         <span>高精度モード</span>
                       </label>
-                      <button type="button" onclick="openMasterModal('ai')" class="text-brand-600 hover:underline font-bold">
-                        <i class="fa-solid fa-key mr-0.5"></i>APIキー・モデル設定
+                      <button type="button" onclick="openAiKeySettings()" class="text-brand-600 hover:underline font-medium">
+                        APIキー・モデル設定
                       </button>
                     </div>
                   </div>
                   <div id="ocr-progress-box" class="hidden">
-                    <div class="flex justify-between text-[10px] text-indigo-700 font-medium mb-1">
-                      <span id="ocr-status-text">解析中...</span>
+                    <div class="flex justify-between text-[11px] text-brand-700 font-medium mb-1">
+                      <span id="ocr-status-text">文字認識中...</span>
                       <span id="ocr-percent-text">0%</span>
                     </div>
-                    <div class="w-full bg-indigo-100 rounded-full h-1.5">
-                      <div id="ocr-progress-bar" class="bg-indigo-600 h-1.5 rounded-full transition-all" style="width: 0%"></div>
+                    <div class="w-full bg-brand-100 rounded-full h-1.5">
+                      <div id="ocr-progress-bar" class="bg-brand-600 h-1.5 rounded-full transition-all" style="width: 0%"></div>
                     </div>
                   </div>
-                  <div id="ai-error-detail-box" class="hidden text-left bg-rose-50 border border-rose-200 rounded-lg p-2 text-[11px] text-rose-700 break-all"></div>
+                  <div id="ai-error-detail-box" class="hidden text-left bg-rose-50 border border-rose-200 rounded-xl p-2.5 text-[11px] text-rose-700 break-all"></div>
                 </div>
               </div>
 
-              <!-- レシートテキスト解析ツール -->
-              <div class="bg-white rounded-lg border border-slate-200 p-2.5 space-y-2">
+              <!-- テキスト貼り付けパネル -->
+              <div id="receipt-import-text-panel" class="hidden space-y-2">
                 <div class="flex items-center justify-between">
-                  <label class="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                    <i class="fa-solid fa-align-left text-slate-400"></i> レシートテキスト貼り付け解析
-                  </label>
-                  <button type="button" onclick="insertSampleReceiptText()" class="text-[10px] text-brand-600 hover:underline">
-                    サンプル文を挿入
-                  </button>
+                  <span class="text-[11px] text-slate-500">レシートの文字列を貼り付けて一括変換</span>
+                  <button type="button" onclick="insertSampleReceiptText()" class="text-[11px] text-brand-600 hover:underline font-medium">サンプルテキスト挿入</button>
                 </div>
-                <textarea id="receipt-raw-text" rows="3" placeholder="例：&#10;2026/11/24 ライフ 駅前店&#10;国産豚こま切れ 498&#10;キャベツ 198&#10;牛乳 218" class="w-full text-xs border border-slate-300 rounded-lg p-2 focus:outline-none focus:border-brand-500 font-mono"></textarea>
-                <button type="button" onclick="parseReceiptTextToForm()" class="w-full py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium rounded-lg flex items-center justify-center gap-1.5 transition">
-                  <i class="fa-solid fa-arrow-down-short-wide"></i> テキストを解析して下の明細に反映
+                <textarea id="receipt-raw-text" rows="4" placeholder="例：&#10;2026/11/25 イオンモール店&#10;国産豚こま切れ 580&#10;牛乳 1L 218&#10;食器用洗剤 298" class="w-full text-xs border border-slate-300 rounded-xl p-2.5 focus:outline-none focus:border-brand-500 font-mono"></textarea>
+                <button type="button" onclick="parseReceiptTextToForm()" class="w-full py-2 px-4 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-file-import"></i> テキストを解析して下の明細に反映
                 </button>
               </div>
             </div>
-          </div>
 
-          <!-- レシート基本情報フォーム -->
-          <form id="receipt-form" onsubmit="saveReceipt(event)" class="space-y-4">
-            <input type="hidden" id="editing-receipt-id" value="">
+            <!-- 購入基本情報フォーム -->
+            <form id="receipt-form" onsubmit="saveReceipt(event)" class="space-y-4">
+              <input type="hidden" id="editing-receipt-id" value="">
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label class="block text-[11px] font-bold text-slate-600 mb-1">購入日 <span class="text-rose-500">*</span></label>
-                <input type="date" id="form-date" required class="w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">購入日 <span class="text-rose-500">*</span></label>
+                  <input type="date" id="form-date" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+                </div>
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="text-xs font-bold text-slate-700">支払方法 <span class="text-rose-500">*</span></label>
+                    <button type="button" onclick="quickAddMaster('payments')" class="text-[11px] text-brand-600 hover:underline">+追加</button>
+                  </div>
+                  <select id="form-payment" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-brand-500"></select>
+                </div>
               </div>
 
               <div>
                 <div class="flex items-center justify-between mb-1">
-                  <label class="text-[11px] font-bold text-slate-600">購入先 <span class="text-rose-500">*</span></label>
-                  <button type="button" onclick="quickAddMaster('stores')" class="text-[10px] text-brand-600 hover:underline font-medium">+追加</button>
+                  <label class="text-xs font-bold text-slate-700">購入先（店舗名） <span class="text-rose-500">*</span></label>
+                  <button type="button" onclick="quickAddMaster('stores')" class="text-[11px] text-brand-600 hover:underline">+店舗マスタ追加</button>
                 </div>
-                <input type="text" id="form-store" list="store-datalist" required placeholder="店舗を選択/入力" class="w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+                <input type="text" id="form-store" list="store-datalist" required placeholder="店舗名を選択または入力" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
                 <datalist id="store-datalist"></datalist>
               </div>
 
+              <!-- 商品明細リスト -->
               <div>
-                <div class="flex items-center justify-between mb-1">
-                  <label class="text-[11px] font-bold text-slate-600">支払方法 <span class="text-rose-500">*</span></label>
-                  <button type="button" onclick="quickAddMaster('payments')" class="text-[10px] text-brand-600 hover:underline font-medium">+追加</button>
+                <div class="flex items-center justify-between mb-2">
+                  <label class="text-xs font-bold text-slate-700">購入商品明細 (<span id="form-item-count">0</span>点)</label>
+                  <button type="button" onclick="addItemRow()" class="text-xs px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold transition flex items-center gap-1">
+                    <i class="fa-solid fa-plus"></i> 商品を追加
+                  </button>
                 </div>
-                <select id="form-payment" required class="w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
-                </select>
-              </div>
-            </div>
 
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <label class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <i class="fa-solid fa-list-ul text-brand-600"></i> 購入商品リスト（項目ごとに分類設定）
-                </label>
-                <button type="button" onclick="addItemRow()" class="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold flex items-center gap-1 transition">
-                  <i class="fa-solid fa-plus"></i> 商品行を追加
+                <div id="item-rows-container" class="space-y-3 max-h-[360px] overflow-y-auto pr-1"></div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">メモ（任意）</label>
+                <input type="text" id="form-memo" placeholder="例：週末のまとめ買い、ポイント5倍デー" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+              </div>
+
+              <!-- 合計金額＆登録ボタン -->
+              <div class="pt-3 border-t border-slate-100">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-sm font-bold text-slate-600">レシート合計金額</span>
+                  <span id="form-total-amount" class="text-2xl font-bold text-brand-600">¥0</span>
+                </div>
+                <button type="submit" id="submit-receipt-btn" class="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-check"></i>
+                  <span id="submit-btn-label">この内容で家計簿に登録する</span>
                 </button>
               </div>
-
-              <div id="item-rows-container" class="space-y-2.5"></div>
-            </div>
-
-            <div>
-              <label class="block text-[11px] font-bold text-slate-600 mb-1">レシート全体メモ（任意）</label>
-              <input type="text" id="form-memo" placeholder="例：週末のまとめ買い、ポイント5倍デー" class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
-            </div>
-
-            <div class="pt-3 border-t border-slate-200 sticky bottom-0 bg-white pb-1">
-              <div class="flex items-center justify-between mb-3 px-1">
-                <span class="text-xs font-bold text-slate-600">レシート合計金額 (<span id="form-item-count">0</span>点)</span>
-                <span id="form-total-amount" class="text-2xl font-bold text-brand-600">¥0</span>
-              </div>
-              <button type="submit" id="submit-receipt-btn" class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 transition cursor-pointer">
-                <i class="fa-solid fa-check"></i>
-                <span id="submit-btn-label">この購入を家計簿に登録する</span>
-              </button>
-            </div>
-          </form>
-
+            </form>
+          </div>
         </div>
-      </aside>
+      </div>
 
     </div>
   </main>
 
-  <!-- マスタ管理モーダル -->
-  <div id="master-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-3 sm:p-5">
+  <!-- ===================================================================== -->
+  <!-- マスタ管理モーダル（大分類・中分類・小分類 / 購入先 / 支払方法 / AI設定） -->
+  <!-- ===================================================================== -->
+  <div id="master-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
-      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-        <div class="flex items-center gap-2">
-          <i class="fa-solid fa-sliders text-brand-600 text-lg"></i>
-          <h3 class="font-bold text-base sm:text-lg text-slate-800">マスタ管理（追加・変更・削除・AI設定）</h3>
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-sliders text-brand-400"></i>
+          <h2 class="text-base font-bold">マスタ管理（分類階層・購入先・支払方法・AI設定）</h2>
         </div>
-        <button type="button" onclick="closeMasterModal()" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-200 flex items-center justify-center transition">
+        <button onclick="closeMasterModal()" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-300 hover:text-white">
           <i class="fa-solid fa-xmark text-lg"></i>
         </button>
       </div>
 
-      <div class="flex border-b border-slate-200 px-5 bg-white">
-        <button type="button" id="tab-btn-categories" onclick="switchMasterTab('categories')" class="px-4 py-3 text-xs sm:text-sm text-slate-600 hover:text-brand-600 tab-active transition">
-          <i class="fa-solid fa-folder-tree mr-1.5"></i>分類階層（大・中・小）
+      <!-- マスタ管理タブ -->
+      <div class="flex border-b border-slate-200 bg-slate-50 px-6 pt-2 gap-2 overflow-x-auto">
+        <button id="master-tab-categories" onclick="switchMasterTab('categories')" class="px-4 py-2.5 text-sm font-bold rounded-t-xl border-t border-x border-slate-200 bg-white text-brand-600 -mb-px shrink-0">
+          <i class="fa-solid fa-sitemap mr-1.5"></i>大分類・中分類・小分類
         </button>
-        <button type="button" id="tab-btn-stores" onclick="switchMasterTab('stores')" class="px-4 py-3 text-xs sm:text-sm text-slate-600 hover:text-brand-600 transition">
-          <i class="fa-solid fa-store mr-1.5"></i>購入先（店舗）
+        <button id="master-tab-stores" onclick="switchMasterTab('stores')" class="px-4 py-2.5 text-sm font-medium rounded-t-xl text-slate-600 hover:text-slate-900 shrink-0">
+          <i class="fa-solid fa-store mr-1.5"></i>購入先（店舗）マスタ
         </button>
-        <button type="button" id="tab-btn-payments" onclick="switchMasterTab('payments')" class="px-4 py-3 text-xs sm:text-sm text-slate-600 hover:text-brand-600 transition">
-          <i class="fa-solid fa-credit-card mr-1.5"></i>支払方法
+        <button id="master-tab-payments" onclick="switchMasterTab('payments')" class="px-4 py-2.5 text-sm font-medium rounded-t-xl text-slate-600 hover:text-slate-900 shrink-0">
+          <i class="fa-regular fa-credit-card mr-1.5"></i>支払方法マスタ
         </button>
-        <button type="button" id="tab-btn-ai" onclick="switchMasterTab('ai')" class="px-4 py-3 text-xs sm:text-sm text-slate-600 hover:text-brand-600 transition">
-          <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>AI設定 (Gemini)
+        <button id="master-tab-ai" onclick="switchMasterTab('ai')" class="px-4 py-2.5 text-sm font-medium rounded-t-xl text-slate-600 hover:text-slate-900 shrink-0">
+          <i class="fa-solid fa-wand-magic-sparkles mr-1.5 text-indigo-500"></i>AI設定 (Gemini)
         </button>
       </div>
 
-      <div class="p-5 overflow-y-auto flex-1 bg-slate-50/50">
-
-        <!-- 1. 分類階層管理タブ -->
-        <div id="master-tab-categories" class="space-y-4">
-          <p class="text-xs text-slate-600 bg-blue-50 border border-blue-200 rounded-lg p-2.5">
-            <i class="fa-solid fa-circle-info text-brand-600 mr-1"></i>
-            大分類を選択すると右側に中分類、さらに中分類を選択すると小分類が表示されます。それぞれの追加・名称変更・削除が可能です。
-          </p>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col h-[400px]">
-              <h4 class="text-xs font-bold text-slate-700 mb-2 pb-1.5 border-b border-slate-100 flex items-center justify-between">
-                <span>1. 大分類</span>
-                <span id="master-major-count" class="text-[10px] text-slate-400"></span>
-              </h4>
-              <div class="flex gap-1.5 mb-2">
-                <input type="text" id="new-major-name" placeholder="新規 大分類名" class="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-brand-500">
-                <button type="button" onclick="addMajorCategory()" class="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg">追加</button>
-              </div>
-              <div id="master-major-list" class="flex-1 overflow-y-auto space-y-1"></div>
+      <!-- タブコンテンツ -->
+      <div class="p-6 overflow-y-auto flex-1">
+        <!-- 1. 分類マスタ -->
+        <div id="master-panel-categories" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- 大分類 -->
+          <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50 flex flex-col">
+            <h3 class="text-xs font-bold text-slate-700 mb-2 flex items-center justify-between">
+              <span>1. 大分類</span>
+              <span class="text-[11px] text-slate-400">選択して中分類を編集</span>
+            </h3>
+            <div class="flex gap-1.5 mb-3">
+              <input type="text" id="new-major-name" placeholder="新規 大分類名" class="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+              <button onclick="addMajorCategory()" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg">追加</button>
             </div>
+            <div id="master-major-list" class="space-y-1.5 overflow-y-auto max-h-80 flex-1"></div>
+          </div>
 
-            <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col h-[400px]">
-              <h4 class="text-xs font-bold text-slate-700 mb-2 pb-1.5 border-b border-slate-100 flex items-center justify-between">
-                <span>2. 中分類 <span id="selected-major-label" class="text-brand-600"></span></span>
-              </h4>
-              <div class="flex gap-1.5 mb-2">
-                <input type="text" id="new-medium-name" placeholder="新規 中分類名" class="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-brand-500">
-                <button type="button" onclick="addMediumCategory()" class="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg">追加</button>
-              </div>
-              <div id="master-medium-list" class="flex-1 overflow-y-auto space-y-1"></div>
+          <!-- 中分類 -->
+          <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50 flex flex-col">
+            <h3 class="text-xs font-bold text-slate-700 mb-2 flex items-center justify-between">
+              <span>2. 中分類 <span id="selected-major-label" class="text-brand-600"></span></span>
+            </h3>
+            <div class="flex gap-1.5 mb-3">
+              <input type="text" id="new-medium-name" placeholder="新規 中分類名" class="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+              <button onclick="addMediumCategory()" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg">追加</button>
             </div>
+            <div id="master-medium-list" class="space-y-1.5 overflow-y-auto max-h-80 flex-1"></div>
+          </div>
 
-            <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col h-[400px]">
-              <h4 class="text-xs font-bold text-slate-700 mb-2 pb-1.5 border-b border-slate-100 flex items-center justify-between">
-                <span>3. 小分類 <span id="selected-medium-label" class="text-brand-600"></span></span>
-              </h4>
-              <div class="flex gap-1.5 mb-2">
-                <input type="text" id="new-minor-name" placeholder="新規 小分類名" class="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-brand-500">
-                <button type="button" onclick="addMinorCategory()" class="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg">追加</button>
-              </div>
-              <div id="master-minor-list" class="flex-1 overflow-y-auto space-y-1"></div>
+          <!-- 小分類 -->
+          <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50 flex flex-col">
+            <h3 class="text-xs font-bold text-slate-700 mb-2 flex items-center justify-between">
+              <span>3. 小分類 <span id="selected-medium-label" class="text-brand-600"></span></span>
+            </h3>
+            <div class="flex gap-1.5 mb-3">
+              <input type="text" id="new-minor-name" placeholder="新規 小分類名" class="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+              <button onclick="addMinorCategory()" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg">追加</button>
             </div>
+            <div id="master-minor-list" class="space-y-1.5 overflow-y-auto max-h-80 flex-1"></div>
           </div>
         </div>
 
-        <!-- 2. 購入先（店舗）管理タブ -->
-        <div id="master-tab-stores" class="hidden space-y-4 max-w-xl mx-auto">
-          <div class="bg-white rounded-xl border border-slate-200 p-4">
-            <h4 class="text-sm font-bold text-slate-800 mb-3">よく使う購入先（店舗名）の登録・編集</h4>
-            <div class="flex gap-2 mb-4">
-              <input type="text" id="new-store-name" placeholder="例：イオン、セブン-イレブン、Amazon" class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-brand-500">
-              <button type="button" onclick="addStoreMaster()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold rounded-lg">追加</button>
-            </div>
-            <div id="master-store-list" class="divide-y divide-slate-100 max-h-[340px] overflow-y-auto"></div>
+        <!-- 2. 購入先マスタ -->
+        <div id="master-panel-stores" class="hidden max-w-xl mx-auto">
+          <p class="text-xs text-slate-500 mb-3">よく利用するスーパー・コンビニ・ネットショップを登録しておくと入力時に候補表示されます。</p>
+          <div class="flex gap-2 mb-4">
+            <input type="text" id="new-store-name" placeholder="例：イオン、Amazon、セブン-イレブン" class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-xl">
+            <button onclick="addStoreMaster()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold rounded-xl">追加</button>
           </div>
+          <div id="master-store-list" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
         </div>
 
-        <!-- 3. 支払方法管理タブ -->
-        <div id="master-tab-payments" class="hidden space-y-4 max-w-xl mx-auto">
-          <div class="bg-white rounded-xl border border-slate-200 p-4">
-            <h4 class="text-sm font-bold text-slate-800 mb-3">支払方法の登録・編集</h4>
-            <div class="flex gap-2 mb-4">
-              <input type="text" id="new-payment-name" placeholder="例：現金、楽天カード、PayPay、Suica" class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-brand-500">
-              <button type="button" onclick="addPaymentMaster()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold rounded-lg">追加</button>
-            </div>
-            <div id="master-payment-list" class="divide-y divide-slate-100 max-h-[340px] overflow-y-auto"></div>
+        <!-- 3. 支払方法マスタ -->
+        <div id="master-panel-payments" class="hidden max-w-xl mx-auto">
+          <p class="text-xs text-slate-500 mb-3">現金・クレジットカード・電子マネー・QRコード決済などの支払方法を管理します。</p>
+          <div class="flex gap-2 mb-4">
+            <input type="text" id="new-payment-name" placeholder="例：現金、楽天カード、PayPay、Suica" class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-xl">
+            <button onclick="addPaymentMaster()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold rounded-xl">追加</button>
           </div>
+          <div id="master-payment-list" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
         </div>
 
-        <!-- 4. Gemini AI設定タブ -->
-        <div id="master-tab-ai" class="hidden space-y-4 max-w-xl mx-auto">
-          <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <div class="flex items-center gap-2 text-brand-700">
-              <i class="fa-solid fa-wand-magic-sparkles text-lg"></i>
-              <h4 class="text-sm font-bold text-slate-800">Gemini APIキー・使用モデル設定</h4>
+        <!-- 4. Gemini AI設定パネル -->
+        <div id="master-panel-ai" class="hidden max-w-xl mx-auto space-y-4">
+          <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 text-xs text-slate-700 space-y-1.5 leading-relaxed">
+            <div class="font-bold text-indigo-900 flex items-center gap-1.5">
+              <i class="fa-solid fa-wand-magic-sparkles text-indigo-600"></i>
+              <span>Gemini AI 高精度レシート解析設定</span>
             </div>
-            <p class="text-xs text-slate-600 leading-relaxed">
-              Google AI Studio で取得した Gemini APIキーを設定すると、レシート画像から<strong>購入日・店舗名・正確な商品名・金額・大中小カテゴリーの自動仕分け</strong>を一括で高精度に解析できます。
+            <p>
+              Google AI Studio で取得した Gemini APIキーを設定すると、レシート画像から<strong>購入日・店舗名・支払方法・正確な商品名・金額・大中小分類の自動仕分け</strong>を一括で高精度に解析できます。
             </p>
+            <p class="text-[11px] text-slate-500">
+              ※APIキーはお使いのブラウザ（localStorage）にのみ保存され、外部サーバーには送信されません。
+            </p>
+          </div>
+
+          <div class="space-y-3">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Gemini API キー</label>
               <div class="flex gap-2">
-                <input type="password" id="gemini-api-key-input" placeholder="AIzaSy..." class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-brand-500 font-mono">
-                <button type="button" onclick="toggleGeminiKeyVisibility()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs rounded-lg" title="表示切替">
+                <input type="password" id="gemini-api-key-input" placeholder="AIzaSy..." class="flex-1 px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:border-brand-500">
+                <button type="button" onclick="toggleGeminiKeyVisibility()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold rounded-xl" title="表示切替">
                   <i class="fa-regular fa-eye"></i>
                 </button>
               </div>
             </div>
-            <div class="space-y-2">
+
+            <div class="space-y-1.5">
               <label class="block text-xs font-bold text-slate-700">使用モデル（APIキーの契約ティアに合わせて選択）</label>
-              <select id="gemini-model-select" onchange="onGeminiModelSelectChange()" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+              <select id="gemini-model-select" onchange="onGeminiModelSelectChange()" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-brand-500">
                 <option value="auto">自動選択（最新モデル・無料枠を自動判定して接続 / おすすめ）</option>
                 <option value="gemini-3.8-flash">gemini-3.8-flash（最新推奨・高速）</option>
                 <option value="gemini-4-hydrogen">gemini-4-hydrogen（Gemini 4 軽量・高速）</option>
@@ -616,44 +624,39 @@
                 <option value="gemini-3-flash-preview">gemini-3-flash-preview（Gemini 3 Flash）</option>
                 <option value="custom">カスタムモデル名を直接入力...</option>
               </select>
-              <input type="text" id="gemini-custom-model-input" placeholder="例: gemini-3.8-flash" class="hidden w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono focus:outline-none focus:border-brand-500">
+              <input type="text" id="gemini-custom-model-input" placeholder="例: gemini-3.8-flash" class="hidden w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:border-brand-500">
             </div>
-            <div id="ai-test-result-box" class="hidden rounded-lg p-2.5 text-xs"></div>
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <button type="button" onclick="clearGeminiApiKey()" class="px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition">
-                キーを削除
+
+            <div id="ai-test-result-box" class="hidden rounded-xl p-3 text-xs"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <button type="button" onclick="clearGeminiApiKey()" class="px-3.5 py-2 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">
+                設定を削除
               </button>
               <div class="flex items-center gap-2">
-                <button type="button" id="test-gemini-btn" onclick="testGeminiConnection()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition">
-                  <i class="fa-solid fa-plug-circle-check mr-1 text-emerald-600"></i>接続テスト
+                <button type="button" id="test-gemini-btn" onclick="testGeminiConnection()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition">
+                  接続テスト
                 </button>
-                <button type="button" onclick="saveGeminiApiKey()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg shadow-xs transition">
-                  AI設定を保存する
+                <button type="button" onclick="saveGeminiApiKey()" class="px-5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl transition">
+                  AI設定を保存
                 </button>
               </div>
             </div>
           </div>
         </div>
-
       </div>
-    </div>
-  </div>
 
-  <!-- 名称変更／クイック追加用ミニモーダル -->
-  <div id="prompt-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full p-5 border border-slate-200">
-      <h3 id="prompt-title" class="text-base font-bold text-slate-800 mb-3">名称を入力</h3>
-      <input type="text" id="prompt-input" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-brand-500 mb-4">
-      <div class="flex justify-end gap-2">
-        <button type="button" id="prompt-cancel-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200">キャンセル</button>
-        <button type="button" id="prompt-ok-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-brand-600 hover:bg-brand-700">決定</button>
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button onclick="closeMasterModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold rounded-xl transition">
+          完了して閉じる
+        </button>
       </div>
     </div>
   </div>
 
   <script>
     // =========================================================================
-    // 1. 定数・初期サンプルデータ・セキュリティ用ヘルパー
+    // 1. 定数・初期データ・サニタイズ関数
     // =========================================================================
     const STORAGE_KEY = 'smart_kakeibo_pro_v1';
     const GEMINI_KEY_STORAGE = 'smart_kakeibo_gemini_api_key_v1';
@@ -690,8 +693,7 @@
     function sanitizeText(val, maxLen = MAX_STRING_LEN, fallback = '') {
       if (typeof val !== 'string') return fallback;
       const trimmed = val.trim();
-      if (!trimmed) return fallback;
-      return trimmed.slice(0, maxLen);
+      return trimmed ? trimmed.slice(0, maxLen) : fallback;
     }
 
     function sanitizeDate(val, fallback = '') {
@@ -699,16 +701,14 @@
       const m = val.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
       if (!m) return fallback;
       const d = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00`);
-      if (Number.isNaN(d.getTime())) return fallback;
-      return `${m[1]}-${m[2]}-${m[3]}`;
+      return Number.isNaN(d.getTime()) ? fallback : `${m[1]}-${m[2]}-${m[3]}`;
     }
 
     function sanitizePositiveInt(val, fallback = 0, max = 100000000) {
       const n = Number(val);
       if (!Number.isFinite(n)) return fallback;
       const rounded = Math.round(n);
-      if (rounded < 0) return 0;
-      return Math.min(rounded, max);
+      return rounded < 0 ? 0 : Math.min(rounded, max);
     }
 
     function sanitizeSignedInt(val, fallback = 0, min = -100000000, max = 100000000) {
@@ -860,27 +860,8 @@
         }
       ];
 
-      const stores = [
-        'イオン',
-        'ライフ',
-        '業務スーパー',
-        'セブン-イレブン',
-        'ファミリーマート',
-        'マツモトキヨシ',
-        'ウエルシア',
-        'Amazon',
-        '楽天市場',
-        'スターバックス'
-      ];
-
-      const payments = [
-        '現金',
-        'クレジットカード',
-        'PayPay',
-        '交通系IC (Suica等)',
-        'デビットカード',
-        '口座振替'
-      ];
+      const stores = ['イオン', 'ライフ', '業務スーパー', 'セブン-イレブン', 'ファミリーマート', 'マツモトキヨシ', 'ウエルシア', 'Amazon', '楽天市場', 'スターバックス'];
+      const payments = ['現金', 'クレジットカード', 'PayPay', '交通系IC (Suica等)', 'デビットカード', '口座振替'];
 
       const receipts = [
         {
@@ -953,25 +934,17 @@
                   minors.push({ id: minId, name: minName });
                 }
               }
-              if (minors.length === 0) {
-                minors.push({ id: uid('min'), name: 'その他' });
-              }
+              if (minors.length === 0) minors.push({ id: uid('min'), name: 'その他' });
               mediums.push({ id: medId, name: medName, minors });
             }
           }
           if (mediums.length === 0) {
-            mediums.push({
-              id: uid('med'),
-              name: '一般',
-              minors: [{ id: uid('min'), name: 'その他' }]
-            });
+            mediums.push({ id: uid('med'), name: '一般', minors: [{ id: uid('min'), name: 'その他' }] });
           }
           categories.push({ id: majId, name: majName, mediums });
         }
       }
-      if (categories.length === 0) {
-        categories.push(...defaults.categories);
-      }
+      if (categories.length === 0) categories.push(...defaults.categories);
 
       const stores = Array.isArray(raw.stores)
         ? Array.from(new Set(raw.stores.map((s) => sanitizeText(s, 80)).filter(Boolean))).slice(0, 300)
@@ -995,18 +968,13 @@
           if (Array.isArray(rec.items)) {
             for (const itm of rec.items.slice(0, MAX_ITEMS_PER_RECEIPT)) {
               if (!itm || typeof itm !== 'object') continue;
-              const name = sanitizeText(itm.name, 100, '商品');
-              const price = sanitizeSignedInt(itm.price, 0);
-              const majorId = sanitizeText(itm.majorId, 60, categories[0].id);
-              const mediumId = sanitizeText(itm.mediumId, 60, '');
-              const minorId = sanitizeText(itm.minorId, 60, '');
               items.push({
                 id: sanitizeText(itm.id, 60, uid('itm')),
-                name,
-                price,
-                majorId,
-                mediumId,
-                minorId
+                name: sanitizeText(itm.name, 100, '商品'),
+                price: sanitizeSignedInt(itm.price, 0),
+                majorId: sanitizeText(itm.majorId, 60, categories[0].id),
+                mediumId: sanitizeText(itm.mediumId, 60, ''),
+                minorId: sanitizeText(itm.minorId, 60, '')
               });
             }
           }
@@ -1026,7 +994,7 @@
     }
 
     // =========================================================================
-    // 2. アプリケーション状態管理 & 永続化
+    // 2. 状態管理 & ユーティリティ
     // =========================================================================
     let appState = loadAppState();
     let currentMonth = getTodayMonthStr();
@@ -1065,8 +1033,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       } catch (e) {
-        console.error('Failed to save state:', e);
-        showToast('ブラウザの保存容量上限に達したため保存できませんでした', 'error');
+        showToast('データの保存に失敗しました（容量上限の可能性があります）', 'error');
       }
     }
 
@@ -1083,12 +1050,12 @@
         error: 'fa-circle-exclamation text-white',
         info: 'fa-circle-info text-white'
       };
-      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.success}`;
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all duration-300 ${colors[type] || colors.success}`;
       el.innerHTML = `<i class="fa-solid ${icons[type] || icons.success}"></i><span>${escapeHtml(message)}</span>`;
       container.appendChild(el);
       setTimeout(() => {
         el.style.opacity = '0';
-        el.style.transform = 'translateY(-6px)';
+        el.style.transform = 'translateY(8px)';
         setTimeout(() => el.remove(), 300);
       }, 3000);
     }
@@ -1138,46 +1105,26 @@
           modal.classList.remove('flex');
           okBtn.onclick = null;
           cancelBtn.onclick = null;
-          input.onkeydown = null;
           resolve(val);
         };
 
         okBtn.onclick = () => cleanup(input.value.trim());
         cancelBtn.onclick = () => cleanup(null);
-        input.onkeydown = (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            cleanup(input.value.trim());
-          } else if (e.key === 'Escape') {
-            cleanup(null);
-          }
-        };
       });
     }
 
     // =========================================================================
-    // 3. カテゴリー検索・解決ヘルパー
+    // 3. 集計・グラフ・履歴描画
     // =========================================================================
     function findCategoryNames(majorId, mediumId, minorId) {
       const maj = appState.categories.find((c) => c.id === majorId);
-      if (!maj) {
-        return { majorName: '未分類', mediumName: '未分類', minorName: '未分類' };
-      }
+      if (!maj) return { majorName: '未分類', mediumName: '未分類', minorName: '未分類' };
       const med = maj.mediums.find((m) => m.id === mediumId);
-      if (!med) {
-        return { majorName: maj.name, mediumName: '未分類', minorName: '未分類' };
-      }
+      if (!med) return { majorName: maj.name, mediumName: '未分類', minorName: '未分類' };
       const min = med.minors.find((n) => n.id === minorId);
-      return {
-        majorName: maj.name,
-        mediumName: med.name,
-        minorName: min ? min.name : '未分類'
-      };
+      return { majorName: maj.name, mediumName: med.name, minorName: min ? min.name : '未分類' };
     }
 
-    // =========================================================================
-    // 4. 月次ナビゲーション & 集計・描画ロジック
-    // =========================================================================
     function changeMonth(delta) {
       const [y, m] = currentMonth.split('-').map(Number);
       const d = new Date(y, m - 1 + delta, 1);
@@ -1207,7 +1154,6 @@
 
     function refreshDashboard() {
       const monthlyReceipts = getMonthlyReceipts();
-
       let totalAmount = 0;
       let totalItemCount = 0;
 
@@ -1259,14 +1205,20 @@
           minNode.amount += price;
           minNode.count += 1;
         }
-
         const payKey = rec.payment || '未指定';
         paymentMap.set(payKey, (paymentMap.get(payKey) || 0) + recSum);
       }
 
       document.getElementById('kpi-total-amount').textContent = `¥${totalAmount.toLocaleString()}`;
-      document.getElementById('kpi-receipt-count').textContent = String(monthlyReceipts.length);
-      document.getElementById('kpi-item-count').textContent = String(totalItemCount);
+      document.getElementById('kpi-receipt-count').textContent = `${monthlyReceipts.length}件`;
+      document.getElementById('kpi-item-count').textContent = `${totalItemCount}点`;
+
+      const sortedMajors = Array.from(majorMap.values())
+        .filter((m) => m.amount > 0)
+        .sort((a, b) => b.amount - a.amount);
+      document.getElementById('kpi-top-category').textContent = sortedMajors.length > 0
+        ? `${sortedMajors[0].name} (¥${sortedMajors[0].amount.toLocaleString()})`
+        : '-';
 
       renderCategoryHierarchy(majorMap, totalAmount);
       renderCategoryChart(majorMap);
@@ -1277,35 +1229,32 @@
 
     function renderCategoryHierarchy(majorMap, totalAmount) {
       const container = document.getElementById('category-hierarchy-container');
-      const majors = Array.from(majorMap.values()).filter((m) => m.count > 0 || m.amount !== 0 || appState.categories.some((c) => c.id === m.id));
       const hasAnyItems = Array.from(majorMap.values()).some((m) => m.count > 0);
-
       if (!hasAnyItems && totalAmount === 0) {
         container.innerHTML = `
-          <div class="text-center py-8 text-slate-400 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            ${escapeHtml(currentMonth)} の支出データはまだありません。<br>右側のパネルから購入を登録してください。
+          <div class="py-8 text-center text-sm text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            ${escapeHtml(currentMonth)} の支出データがありません。<br>右側のフォームから購入データを登録してください。
           </div>`;
         return;
       }
 
       let html = '';
-      for (const maj of majors) {
+      for (const maj of majorMap.values()) {
         if (maj.count === 0 && maj.amount === 0) continue;
         const majKey = `maj:${maj.id}`;
         const isMajOpen = expandedNodes.has(majKey);
         const pct = totalAmount > 0 ? ((maj.amount / totalAmount) * 100).toFixed(1) : '0.0';
 
         html += `
-          <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <button type="button" data-action="toggle-node" data-key="${escapeAttr(majKey)}" class="w-full px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between gap-2 text-left transition">
-              <div class="flex items-center gap-2 min-w-0">
-                <i class="fa-solid ${isMajOpen ? 'fa-chevron-down' : 'fa-chevron-right'} text-[11px] text-slate-500 w-3"></i>
-                <span class="font-bold text-xs sm:text-sm text-slate-800 truncate">${escapeHtml(maj.name)}</span>
-                <span class="text-[11px] text-slate-400 shrink-0">(${maj.count}点 / ${pct}%)</span>
+          <div class="border border-slate-200 rounded-xl overflow-hidden">
+            <button type="button" data-action="toggle-node" data-key="${escapeAttr(majKey)}" class="w-full px-4 py-3 bg-slate-50 hover:bg-slate-100 flex items-center justify-between gap-3 text-left transition">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid ${isMajOpen ? 'fa-chevron-down' : 'fa-chevron-right'} text-xs text-slate-500 w-3.5"></i>
+                <span class="font-bold text-sm text-slate-800 truncate">${escapeHtml(maj.name)}</span>
+                <span class="text-xs text-slate-400 shrink-0">${pct}% (${maj.count}点)</span>
               </div>
-              <span class="font-bold text-xs sm:text-sm ${maj.amount < 0 ? 'text-rose-600' : 'text-slate-900'} shrink-0">${maj.amount < 0 ? '-¥' + Math.abs(maj.amount).toLocaleString() : '¥' + maj.amount.toLocaleString()}</span>
-            </button>
-        `;
+              <span class="font-bold text-sm ${maj.amount < 0 ? 'text-rose-600' : 'text-slate-900'} shrink-0">${maj.amount < 0 ? '-¥' + Math.abs(maj.amount).toLocaleString() : '¥' + maj.amount.toLocaleString()}</span>
+            </button>`;
 
         if (isMajOpen) {
           html += `<div class="divide-y divide-slate-100 bg-white">`;
@@ -1313,42 +1262,36 @@
             if (med.count === 0 && med.amount === 0) continue;
             const medKey = `med:${maj.id}:${med.id}`;
             const isMedOpen = expandedNodes.has(medKey);
-            const medPct = maj.amount > 0 ? ((med.amount / maj.amount) * 100).toFixed(0) : '0';
 
             html += `
-              <div class="pl-5 pr-3.5 py-2">
+              <div class="pl-7 pr-4 py-2.5">
                 <button type="button" data-action="toggle-node" data-key="${escapeAttr(medKey)}" class="w-full flex items-center justify-between gap-2 text-left py-0.5 hover:text-brand-600 transition">
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <i class="fa-solid ${isMedOpen ? 'fa-minus' : 'fa-plus'} text-[10px] text-brand-500 w-3"></i>
-                    <span class="font-semibold text-xs text-slate-700 truncate">${escapeHtml(med.name)}</span>
-                    <span class="text-[10px] text-slate-400 shrink-0">(大分類比 ${medPct}%)</span>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <i class="fa-solid ${isMedOpen ? 'fa-minus' : 'fa-plus'} text-[11px] text-brand-500 w-3.5"></i>
+                    <span class="font-semibold text-sm text-slate-700 truncate">${escapeHtml(med.name)}</span>
+                    <span class="text-xs text-slate-400 shrink-0">(${med.count}点)</span>
                   </div>
-                  <span class="font-semibold text-xs ${med.amount < 0 ? 'text-rose-600' : 'text-slate-800'} shrink-0">${med.amount < 0 ? '-¥' + Math.abs(med.amount).toLocaleString() : '¥' + med.amount.toLocaleString()}</span>
-                </button>
-            `;
+                  <span class="font-semibold text-sm ${med.amount < 0 ? 'text-rose-600' : 'text-slate-800'} shrink-0">${med.amount < 0 ? '-¥' + Math.abs(med.amount).toLocaleString() : '¥' + med.amount.toLocaleString()}</span>
+                </button>`;
 
             if (isMedOpen) {
-              html += `<div class="mt-1.5 ml-4 pl-2.5 border-l-2 border-brand-100 space-y-1">`;
+              html += `<div class="mt-2 ml-4 pl-3 tree-line space-y-1.5">`;
               for (const min of med.minors.values()) {
                 if (min.count === 0 && min.amount === 0) continue;
                 html += `
                   <div class="flex items-center justify-between text-xs text-slate-600 py-0.5">
-                    <span class="truncate">${escapeHtml(min.name)} <span class="text-[10px] text-slate-400">(${min.count}点)</span></span>
-                    <span class="font-medium ${min.amount < 0 ? 'text-rose-600' : 'text-slate-700'} shrink-0">${min.amount < 0 ? '-¥' + Math.abs(min.amount).toLocaleString() : '¥' + min.amount.toLocaleString()}</span>
-                  </div>
-                `;
+                    <span class="truncate">${escapeHtml(min.name)} (${min.count}点)</span>
+                    <span class="font-medium ${min.amount < 0 ? 'text-rose-600' : 'text-slate-800'} shrink-0">${min.amount < 0 ? '-¥' + Math.abs(min.amount).toLocaleString() : '¥' + min.amount.toLocaleString()}</span>
+                  </div>`;
               }
               html += `</div>`;
             }
-
             html += `</div>`;
           }
           html += `</div>`;
         }
-
         html += `</div>`;
       }
-
       container.innerHTML = html;
     }
 
@@ -1394,7 +1337,7 @@
             data: activeMajors.map((m) => m.amount),
             backgroundColor: activeMajors.map((_, idx) => palette[idx % palette.length]),
             borderWidth: 2,
-            borderColor: '#f8fafc'
+            borderColor: '#ffffff'
           }]
         },
         options: {
@@ -1405,14 +1348,9 @@
             legend: {
               position: 'right',
               labels: {
-                boxWidth: 10,
+                boxWidth: 11,
                 font: { size: 11, family: '"Noto Sans JP", sans-serif' },
                 color: '#334155'
-              }
-            },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => ` ¥${Number(ctx.raw).toLocaleString()}`
               }
             }
           }
@@ -1425,31 +1363,25 @@
       const entries = Array.from(paymentMap.entries()).sort((a, b) => b[1] - a[1]);
 
       if (entries.length === 0) {
-        container.innerHTML = `<div class="text-xs text-slate-400 text-center py-2">データなし</div>`;
+        container.innerHTML = `<div class="text-xs text-slate-400 text-center py-6">データなし</div>`;
         return;
       }
 
-      container.innerHTML = entries
-        .map(([pay, amt]) => {
-          const pct = totalAmount > 0 ? Math.max(0, Math.round((amt / totalAmount) * 100)) : 0;
-          return `
-            <div>
-              <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-medium text-slate-700">${escapeHtml(pay)}</span>
-                <span class="font-bold text-slate-800">¥${amt.toLocaleString()} <span class="text-[10px] font-normal text-slate-400">(${pct}%)</span></span>
-              </div>
-              <div class="w-full bg-slate-200 rounded-full h-1.5">
-                <div class="bg-brand-500 h-1.5 rounded-full" style="width: ${Math.min(100, pct)}%"></div>
-              </div>
+      container.innerHTML = entries.map(([pay, amt]) => {
+        const pct = totalAmount > 0 ? Math.max(0, Math.round((amt / totalAmount) * 100)) : 0;
+        return `
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">${escapeHtml(pay)}</span>
+              <span class="font-bold text-slate-800">¥${amt.toLocaleString()} <span class="text-[11px] font-normal text-slate-400">(${pct}%)</span></span>
             </div>
-          `;
-        })
-        .join('');
+            <div class="w-full bg-slate-100 rounded-full h-1.5">
+              <div class="bg-brand-600 h-1.5 rounded-full" style="width: ${Math.min(100, pct)}%"></div>
+            </div>
+          </div>`;
+      }).join('');
     }
 
-    // =========================================================================
-    // 5. 購入履歴一覧のフィルタ＆描画
-    // =========================================================================
     function updateFilterSelectOptions() {
       const majorSelect = document.getElementById('filter-major-cat');
       const prevMajor = majorSelect.value;
@@ -1470,8 +1402,7 @@
       const filterMajor = document.getElementById('filter-major-cat').value;
       const filterPay = document.getElementById('filter-payment').value;
 
-      const monthly = getMonthlyReceipts();
-      const filtered = monthly.filter((rec) => {
+      const filtered = getMonthlyReceipts().filter((rec) => {
         if (filterPay && rec.payment !== filterPay) return false;
         if (filterMajor && !(rec.items || []).some((i) => i.majorId === filterMajor)) return false;
         if (keyword) {
@@ -1486,64 +1417,55 @@
       document.getElementById('history-count-badge').textContent = `${filtered.length}件`;
 
       if (filtered.length === 0) {
-        listEl.innerHTML = `
-          <div class="p-8 text-center text-slate-400 text-xs">
-            該当する購入履歴がありません。
-          </div>`;
+        listEl.innerHTML = `<div class="p-10 text-center text-sm text-slate-400">該当する購入履歴がありません。</div>`;
         return;
       }
 
-      listEl.innerHTML = filtered
-        .map((rec) => {
-          const sum = (rec.items || []).reduce((acc, itm) => acc + (Number(itm.price) || 0), 0);
-          const itemsHtml = (rec.items || [])
-            .map((itm) => {
-              const names = findCategoryNames(itm.majorId, itm.mediumId, itm.minorId);
-              const p = Number(itm.price) || 0;
-              return `
-                <div class="flex items-center justify-between gap-2 py-1 text-xs border-t border-slate-100 first:border-t-0">
-                  <div class="min-w-0">
-                    <span class="font-medium text-slate-800">${escapeHtml(itm.name)}</span>
-                    <span class="ml-1.5 text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
-                      ${escapeHtml(names.majorName)} ＞ ${escapeHtml(names.mediumName)} ＞ ${escapeHtml(names.minorName)}
-                    </span>
-                  </div>
-                  <span class="font-semibold ${p < 0 ? 'text-rose-600' : 'text-slate-700'} shrink-0">${p < 0 ? '-¥' + Math.abs(p).toLocaleString() : '¥' + p.toLocaleString()}</span>
-                </div>
-              `;
-            })
-            .join('');
-
+      listEl.innerHTML = filtered.map((rec) => {
+        const sum = (rec.items || []).reduce((acc, itm) => acc + (Number(itm.price) || 0), 0);
+        const itemsHtml = (rec.items || []).map((itm) => {
+          const names = findCategoryNames(itm.majorId, itm.mediumId, itm.minorId);
+          const p = Number(itm.price) || 0;
           return `
-            <div class="p-3.5 hover:bg-slate-50/80 transition">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center justify-between gap-2 py-1 text-xs">
+              <div class="min-w-0 flex items-center gap-2">
+                <span class="font-medium text-slate-800 truncate">${escapeHtml(itm.name)}</span>
+                <span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">${escapeHtml(names.majorName)} ＞ ${escapeHtml(names.mediumName)} ＞ ${escapeHtml(names.minorName)}</span>
+              </div>
+              <span class="font-bold ${p < 0 ? 'text-rose-600' : 'text-slate-700'} shrink-0">${p < 0 ? '-¥' + Math.abs(p).toLocaleString() : '¥' + p.toLocaleString()}</span>
+            </div>`;
+        }).join('');
+
+        return `
+          <div class="p-4 hover:bg-slate-50/70 transition">
+            <div class="flex items-start justify-between gap-3 mb-2">
+              <div>
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(rec.date)}</span>
                   <span class="font-bold text-sm text-slate-900">${escapeHtml(rec.store)}</span>
-                  <span class="text-[11px] text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full font-medium">${escapeHtml(rec.payment)}</span>
-                  ${rec.memo ? `<span class="text-[11px] text-slate-400"><i class="fa-regular fa-note-sticky mr-0.5"></i>${escapeHtml(rec.memo)}</span>` : ''}
+                  <span class="text-xs font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded">${escapeHtml(rec.payment)}</span>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span class="font-bold text-base text-slate-900 mr-1">¥${sum.toLocaleString()}</span>
-                  <button type="button" data-action="edit-receipt" data-id="${escapeAttr(rec.id)}" class="px-2.5 py-1 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition" title="編集">
-                    <i class="fa-solid fa-pen"></i> 編集
-                  </button>
-                  <button type="button" data-action="delete-receipt" data-id="${escapeAttr(rec.id)}" class="px-2.5 py-1 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition" title="削除">
-                    <i class="fa-solid fa-trash-can"></i>
-                  </button>
-                </div>
+                ${rec.memo ? `<p class="text-xs text-slate-400 mt-1">${escapeHtml(rec.memo)}</p>` : ''}
               </div>
-              <div class="bg-white rounded-lg border border-slate-200/80 px-3 py-1">
-                ${itemsHtml}
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-base font-bold text-slate-900 mr-2">¥${sum.toLocaleString()}</span>
+                <button type="button" data-action="edit-receipt" data-id="${escapeAttr(rec.id)}" class="px-2.5 py-1 text-xs font-bold text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition">
+                  編集
+                </button>
+                <button type="button" data-action="delete-receipt" data-id="${escapeAttr(rec.id)}" class="px-2.5 py-1 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition">
+                  削除
+                </button>
               </div>
             </div>
-          `;
-        })
-        .join('');
+            <div class="bg-slate-50 rounded-xl px-3.5 py-2 border border-slate-100 divide-y divide-slate-100">
+              ${itemsHtml}
+            </div>
+          </div>`;
+      }).join('');
     }
 
     // =========================================================================
-    // 6. 右側パネル：購入フォーム（3階層連動・登録・編集）
+    // 4. 購入登録フォーム（3階層連動・保存・編集）
     // =========================================================================
     function syncFormMasterOptions() {
       const storeList = document.getElementById('store-datalist');
@@ -1552,23 +1474,17 @@
       const paySelect = document.getElementById('form-payment');
       const prev = paySelect.value;
       paySelect.innerHTML = appState.payments.map((p) => `<option value="${escapeAttr(p)}">${escapeHtml(p)}</option>`).join('');
-      if (prev && appState.payments.includes(prev)) {
-        paySelect.value = prev;
-      }
+      if (prev && appState.payments.includes(prev)) paySelect.value = prev;
     }
 
     function buildMajorOptionsHtml(selectedId) {
-      return appState.categories
-        .map((c) => `<option value="${escapeAttr(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
-        .join('');
+      return appState.categories.map((c) => `<option value="${escapeAttr(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
     }
 
     function buildMediumOptionsHtml(majorId, selectedMedId) {
       const maj = appState.categories.find((c) => c.id === majorId) || appState.categories[0];
       if (!maj) return '';
-      return maj.mediums
-        .map((m) => `<option value="${escapeAttr(m.id)}" ${m.id === selectedMedId ? 'selected' : ''}>${escapeHtml(m.name)}</option>`)
-        .join('');
+      return maj.mediums.map((m) => `<option value="${escapeAttr(m.id)}" ${m.id === selectedMedId ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('');
     }
 
     function buildMinorOptionsHtml(majorId, mediumId, selectedMinId) {
@@ -1576,9 +1492,7 @@
       if (!maj) return '';
       const med = maj.mediums.find((m) => m.id === mediumId) || maj.mediums[0];
       if (!med) return '';
-      return med.minors
-        .map((n) => `<option value="${escapeAttr(n.id)}" ${n.id === selectedMinId ? 'selected' : ''}>${escapeHtml(n.name)}</option>`)
-        .join('');
+      return med.minors.map((n) => `<option value="${escapeAttr(n.id)}" ${n.id === selectedMinId ? 'selected' : ''}>${escapeHtml(n.name)}</option>`).join('');
     }
 
     function addItemRow(initial = null) {
@@ -1586,45 +1500,37 @@
       const rowId = uid('row');
 
       const defaultMaj = appState.categories[0];
-      const majorId = initial?.majorId && appState.categories.some((c) => c.id === initial.majorId)
-        ? initial.majorId
-        : (defaultMaj?.id || '');
-
+      const majorId = initial?.majorId && appState.categories.some((c) => c.id === initial.majorId) ? initial.majorId : (defaultMaj?.id || '');
       const majObj = appState.categories.find((c) => c.id === majorId) || defaultMaj;
-      const mediumId = initial?.mediumId && majObj?.mediums.some((m) => m.id === initial.mediumId)
-        ? initial.mediumId
-        : (majObj?.mediums[0]?.id || '');
-
+      const mediumId = initial?.mediumId && majObj?.mediums.some((m) => m.id === initial.mediumId) ? initial.mediumId : (majObj?.mediums[0]?.id || '');
       const medObj = majObj?.mediums.find((m) => m.id === mediumId) || majObj?.mediums[0];
-      const minorId = initial?.minorId && medObj?.minors.some((n) => n.id === initial.minorId)
-        ? initial.minorId
-        : (medObj?.minors[0]?.id || '');
-
-      const initialPrice = initial?.price !== undefined ? Number(initial.price) : '';
-      const isNegative = initialPrice !== '' && initialPrice < 0;
+      const minorId = initial?.minorId && medObj?.minors.some((n) => n.id === initial.minorId) ? initial.minorId : (medObj?.minors[0]?.id || '');
 
       const card = document.createElement('div');
       card.id = rowId;
-      card.className = 'p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2';
+      card.className = 'p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2';
+      const initialPrice = initial?.price !== undefined ? Number(initial.price) : '';
+      const isNegative = initialPrice !== '' && initialPrice < 0;
+
       card.innerHTML = `
         <div class="flex items-center gap-2">
-          <input type="text" data-field="name" value="${escapeAttr(initial?.name || '')}" placeholder="商品名（例：牛乳、値引き）" required class="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+          <input type="text" data-field="name" value="${escapeAttr(initial?.name || '')}" placeholder="商品名・値引き等" required class="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
           <div class="relative w-28 shrink-0">
             <span class="text-xs text-slate-400 absolute left-2 top-1/2 -translate-y-1/2">¥</span>
-            <input type="number" data-field="price" value="${initialPrice}" step="1" placeholder="金額(-可)" required oninput="updateFormTotal()" class="w-full pl-5 pr-2 py-1.5 text-xs font-bold text-right border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500 ${isNegative ? 'text-rose-600' : 'text-slate-800'}">
+            <input type="number" data-field="price" value="${initialPrice}" step="1" placeholder="金額(-可)" required oninput="updateFormTotal()" class="w-full pl-5 pr-2 py-1.5 text-xs font-bold text-right border border-slate-300 rounded-lg bg-white ${isNegative ? 'text-rose-600' : 'text-slate-800'}">
           </div>
-          <button type="button" data-action="remove-row" data-row-id="${escapeAttr(rowId)}" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition shrink-0">
+          <button type="button" data-action="remove-row" data-row-id="${escapeAttr(rowId)}" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0">
             <i class="fa-solid fa-xmark text-xs"></i>
           </button>
         </div>
         <div class="grid grid-cols-3 gap-1.5">
-          <select data-field="majorId" class="px-2 py-1 text-[11px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+          <select data-field="majorId" class="px-2 py-1 text-[11px] border border-slate-300 rounded-lg bg-white">
             ${buildMajorOptionsHtml(majorId)}
           </select>
-          <select data-field="mediumId" class="px-2 py-1 text-[11px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+          <select data-field="mediumId" class="px-2 py-1 text-[11px] border border-slate-300 rounded-lg bg-white">
             ${buildMediumOptionsHtml(majorId, mediumId)}
           </select>
-          <select data-field="minorId" class="px-2 py-1 text-[11px] border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-brand-500">
+          <select data-field="minorId" class="px-2 py-1 text-[11px] border border-slate-300 rounded-lg bg-white">
             ${buildMinorOptionsHtml(majorId, mediumId, minorId)}
           </select>
         </div>
@@ -1656,7 +1562,7 @@
     function removeItemRow(rowId) {
       const container = document.getElementById('item-rows-container');
       if (container.children.length <= 1) {
-        showToast('最低1つの商品行が必要です', 'error');
+        showToast('最低1つの商品が必要です', 'error');
         return;
       }
       const el = document.getElementById(rowId);
@@ -1686,19 +1592,13 @@
 
     function resetReceiptForm() {
       document.getElementById('editing-receipt-id').value = '';
-      document.getElementById('entry-panel-title').textContent = '1回の購入を登録';
-      document.getElementById('entry-panel-header').classList.remove('bg-amber-600');
-      document.getElementById('entry-panel-header').classList.add('bg-brand-600');
       document.getElementById('editing-badge').classList.add('hidden');
-      document.getElementById('submit-btn-label').textContent = 'この購入を家計簿に登録する';
-
+      document.getElementById('form-panel-title').textContent = '購入データの登録';
+      document.getElementById('submit-btn-label').textContent = 'この内容で家計簿に登録する';
       document.getElementById('form-date').value = getTodayDateStr();
       document.getElementById('form-store').value = '';
       document.getElementById('form-memo').value = '';
-      if (appState.payments.length > 0) {
-        document.getElementById('form-payment').value = appState.payments[0];
-      }
-
+      if (appState.payments.length > 0) document.getElementById('form-payment').value = appState.payments[0];
       const container = document.getElementById('item-rows-container');
       container.innerHTML = '';
       addItemRow();
@@ -1726,9 +1626,8 @@
         const majorId = card.querySelector('select[data-field="majorId"]')?.value || '';
         const mediumId = card.querySelector('select[data-field="mediumId"]')?.value || '';
         const minorId = card.querySelector('select[data-field="minorId"]')?.value || '';
-
         if (!name || !Number.isFinite(price)) {
-          showToast('すべての商品行に商品名と金額（値引きはマイナス）を入力してください', 'error');
+          showToast('すべての商品名と金額（値引きはマイナス）を入力してください', 'error');
           return;
         }
         items.push({ id: uid('itm'), name, price, majorId, mediumId, minorId });
@@ -1746,14 +1645,7 @@
           showToast('購入履歴を更新しました');
         }
       } else {
-        appState.receipts.unshift({
-          id: uid('rec'),
-          date,
-          store,
-          payment,
-          memo,
-          items
-        });
+        appState.receipts.unshift({ id: uid('rec'), date, store, payment, memo, items });
         showToast('新しい購入を登録しました');
       }
 
@@ -1767,14 +1659,10 @@
     function startEditReceipt(receiptId) {
       const rec = appState.receipts.find((r) => r.id === receiptId);
       if (!rec) return;
-
       document.getElementById('editing-receipt-id').value = rec.id;
-      document.getElementById('entry-panel-title').textContent = '購入履歴を編集';
-      document.getElementById('entry-panel-header').classList.remove('bg-brand-600');
-      document.getElementById('entry-panel-header').classList.add('bg-amber-600');
       document.getElementById('editing-badge').classList.remove('hidden');
+      document.getElementById('form-panel-title').textContent = '購入データの編集';
       document.getElementById('submit-btn-label').textContent = '変更内容を保存する';
-
       document.getElementById('form-date').value = rec.date;
       document.getElementById('form-store').value = rec.store;
       document.getElementById('form-payment').value = rec.payment;
@@ -1782,52 +1670,51 @@
 
       const container = document.getElementById('item-rows-container');
       container.innerHTML = '';
-      for (const itm of rec.items || []) {
-        addItemRow(itm);
-      }
-
-      document.getElementById('entry-panel-header').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      showToast('右パネルに編集データを読み込みました', 'info');
+      for (const itm of rec.items || []) addItemRow(itm);
+      showToast('右側のフォームで内容を編集できます', 'info');
     }
 
     async function deleteReceipt(receiptId) {
       const rec = appState.receipts.find((r) => r.id === receiptId);
       if (!rec) return;
-      const ok = await showConfirm('購入履歴の削除', `${rec.date}「${rec.store}」の購入データ（${rec.items.length}点）を削除しますか？`);
+      const ok = await showConfirm('購入履歴の削除', `${rec.date}「${rec.store}」を削除しますか？`);
       if (!ok) return;
-
       appState.receipts = appState.receipts.filter((r) => r.id !== receiptId);
       saveAppState();
-      if (document.getElementById('editing-receipt-id').value === receiptId) {
-        resetReceiptForm();
-      }
+      if (document.getElementById('editing-receipt-id').value === receiptId) resetReceiptForm();
       refreshDashboard();
-      showToast('購入履歴を削除しました');
+      showToast('削除しました');
     }
 
     // =========================================================================
-    // 7. レシート読込み（カメラ撮影・画像OCR・AI解析・テキスト解析）
+    // 5. カメラ撮影・Gemini AI解析・標準OCR・テキスト解析
     // =========================================================================
     let activeCameraStream = null;
-    let cameraFacingMode = 'environment';
     let queuedReceiptDataUrls = [];
 
-    function toggleReceiptReader() {
-      const body = document.getElementById('receipt-reader-body');
-      const chev = document.getElementById('receipt-reader-chevron');
-      const isHidden = body.classList.contains('hidden');
-      body.classList.toggle('hidden', !isHidden);
-      chev.classList.toggle('rotate-180', isHidden);
-      updateGeminiKeyBadge();
+    function switchReceiptImportTab(tab) {
+      const isImg = tab === 'image';
+      document.getElementById('receipt-import-image-panel').classList.toggle('hidden', !isImg);
+      document.getElementById('receipt-import-text-panel').classList.toggle('hidden', isImg);
+
+      const imgBtn = document.getElementById('tab-ocr-image');
+      const txtBtn = document.getElementById('tab-ocr-text');
+      if (isImg) {
+        imgBtn.className = 'text-xs px-2.5 py-1 rounded-lg bg-brand-600 text-white font-medium';
+        txtBtn.className = 'text-xs px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 font-medium';
+      } else {
+        stopReceiptCamera(true);
+        txtBtn.className = 'text-xs px-2.5 py-1 rounded-lg bg-brand-600 text-white font-medium';
+        imgBtn.className = 'text-xs px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 font-medium';
+      }
     }
 
     async function startReceiptCamera() {
       const box = document.getElementById('camera-capture-box');
       const video = document.getElementById('camera-video');
-      const switchBtn = document.getElementById('switch-camera-btn');
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showToast('このブラウザまたは環境ではカメラを起動できません。画像ファイル選択をご利用ください', 'error');
+        showToast('カメラを起動できない環境です。画像ファイル選択をご利用ください', 'error');
         return;
       }
 
@@ -1837,7 +1724,7 @@
       try {
         activeCameraStream = await navigator.mediaDevices.getUserMedia({
           video: {
-            facingMode: { ideal: cameraFacingMode },
+            facingMode: { ideal: 'environment' },
             width: { ideal: 1920 },
             height: { ideal: 1080 }
           },
@@ -1845,16 +1732,7 @@
         });
         video.srcObject = activeCameraStream;
         await video.play();
-
-        try {
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-          switchBtn.classList.toggle('hidden', videoInputs.length < 2);
-        } catch (e) {
-          switchBtn.classList.add('hidden');
-        }
       } catch (err) {
-        console.error('Camera error:', err);
         box.classList.add('hidden');
         showToast('カメラの起動が許可されていないか、カメラが見つかりません', 'error');
       }
@@ -1862,33 +1740,24 @@
 
     function stopReceiptCamera(hideBox = true) {
       if (activeCameraStream) {
-        activeCameraStream.getTracks().forEach((track) => track.stop());
+        activeCameraStream.getTracks().forEach((t) => t.stop());
         activeCameraStream = null;
       }
       const video = document.getElementById('camera-video');
       if (video) video.srcObject = null;
-      if (hideBox) {
-        document.getElementById('camera-capture-box').classList.add('hidden');
-      }
-    }
-
-    async function switchReceiptCamera() {
-      cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
-      await startReceiptCamera();
+      if (hideBox) document.getElementById('camera-capture-box').classList.add('hidden');
     }
 
     function captureReceiptPhoto() {
       const video = document.getElementById('camera-video');
       const canvas = document.getElementById('camera-capture-canvas');
       if (!video || !video.videoWidth) {
-        showToast('カメラ映像の準備中です。少し待ってからもう一度押してください', 'error');
+        showToast('カメラ映像の準備中です。少し待って再度押してください', 'error');
         return;
       }
-
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
       stopReceiptCamera(true);
@@ -1901,14 +1770,8 @@
       }
     }
 
-    function retakeReceiptCamera() {
-      clearReceiptImage();
-      startReceiptCamera();
-    }
-
     function setReceiptPreviewImage(dataUrl) {
       document.getElementById('receipt-preview-img').src = dataUrl;
-      document.getElementById('drop-zone-placeholder').classList.add('hidden');
       document.getElementById('receipt-preview-wrapper').classList.remove('hidden');
       updateGeminiKeyBadge();
     }
@@ -1935,9 +1798,9 @@
       thumbsEl.classList.remove('hidden');
       thumbsEl.innerHTML = queuedReceiptDataUrls
         .map((url, idx) => `
-          <div class="relative shrink-0 w-10 h-12 rounded border border-indigo-300 overflow-hidden bg-white">
+          <div class="relative shrink-0 w-12 h-14 rounded-lg border border-indigo-300 overflow-hidden bg-white">
             <img src="${url}" alt="分割${idx + 1}" class="w-full h-full object-cover">
-            <span class="absolute bottom-0 left-0 right-0 bg-indigo-900/75 text-white text-[9px] text-center leading-tight">${idx + 1}枚目</span>
+            <span class="absolute bottom-0 inset-x-0 bg-indigo-900/75 text-white text-[9px] text-center">${idx + 1}枚目</span>
           </div>
         `)
         .join('');
@@ -1969,14 +1832,8 @@
     function handleReceiptImageUpload(event) {
       const file = event.target.files?.[0];
       if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        showToast('画像ファイルを選択してください', 'error');
-        return;
-      }
       const reader = new FileReader();
-      reader.onload = () => {
-        setReceiptPreviewImage(reader.result);
-      };
+      reader.onload = () => setReceiptPreviewImage(reader.result);
       reader.readAsDataURL(file);
     }
 
@@ -1984,7 +1841,6 @@
       document.getElementById('receipt-image-input').value = '';
       document.getElementById('receipt-preview-img').src = '';
       document.getElementById('receipt-preview-wrapper').classList.add('hidden');
-      document.getElementById('drop-zone-placeholder').classList.remove('hidden');
       document.getElementById('ocr-progress-box').classList.add('hidden');
     }
 
@@ -2025,7 +1881,7 @@
         return;
       }
       if (typeof Tesseract === 'undefined') {
-        showToast('OCRエンジンの読み込み中です。少し待って再度お試しください', 'error');
+        showToast('OCRエンジン読込中です。少し待って再度お試しください', 'error');
         return;
       }
 
@@ -2037,19 +1893,16 @@
 
       btn.disabled = true;
       progressBox.classList.remove('hidden');
-      statusText.textContent = '標準OCRエンジン準備中...';
+      statusText.textContent = '標準OCR処理中...';
       percentText.textContent = '0%';
       progressBar.style.width = '0%';
 
       try {
         const enhance = document.getElementById('ocr-enhance-contrast')?.checked ?? true;
-        const processedCanvas = buildEnhancedCanvasFromImage(img, enhance);
-
-        const result = await Tesseract.recognize(processedCanvas, 'jpn+eng', {
+        const canvas = buildEnhancedCanvasFromImage(img, enhance);
+        const result = await Tesseract.recognize(canvas, 'jpn+eng', {
           logger: (m) => {
-            if (m.status) {
-              statusText.textContent = m.status === 'recognizing text' ? '文字を認識中...' : '言語データ読込中...';
-            }
+            if (m.status) statusText.textContent = m.status === 'recognizing text' ? '文字認識中...' : 'データ準備中...';
             if (typeof m.progress === 'number') {
               const pct = Math.round(m.progress * 100);
               percentText.textContent = `${pct}%`;
@@ -2057,14 +1910,12 @@
             }
           }
         });
-
-        const text = result?.data?.text || '';
-        document.getElementById('receipt-raw-text').value = text.trim();
+        document.getElementById('receipt-raw-text').value = (result?.data?.text || '').trim();
+        switchReceiptImportTab('text');
         parseReceiptTextToForm();
-        showToast('レシート画像の文字読取りが完了しました');
-      } catch (err) {
-        console.error('OCR Error:', err);
-        showToast('文字認識に失敗しました。テキスト貼り付けもご利用いただけます', 'error');
+        showToast('レシートの読み取りが完了しました');
+      } catch (e) {
+        showToast('文字認識に失敗しました', 'error');
       } finally {
         btn.disabled = false;
       }
@@ -2111,8 +1962,13 @@
       if (key) {
         badge.innerHTML = `<span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle-check mr-0.5"></i>API設定済 (${escapeHtml(modelLabel)})</span>`;
       } else {
-        badge.innerHTML = `<span class="text-amber-600 font-medium"><i class="fa-solid fa-circle-exclamation mr-0.5"></i>Gemini APIキー未設定</span>`;
+        badge.innerHTML = `<span class="text-amber-600 font-medium"><i class="fa-solid fa-circle-exclamation mr-0.5"></i>APIキー未設定</span>`;
       }
+    }
+
+    function openAiKeySettings() {
+      openMasterModal();
+      switchMasterTab('ai');
     }
 
     function loadGeminiKeyToInput() {
@@ -2202,7 +2058,6 @@
         if (onModelAttempt) onModelAttempt(modelName);
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-        // 思考オフ設定付きと標準設定の2パターンで互換性を確保
         const bodiesToTry = [];
         const useHighAccuracy = Boolean(document.getElementById('gemini-high-accuracy-mode')?.checked);
         if (requestBody.generationConfig) {
@@ -2261,7 +2116,7 @@
             } else if (err.message && err.message.includes('API key not valid')) {
               throw err;
             } else {
-              const hint = isFileProtocol ? '（※HTMLをfile://で直接開いているためブラウザが通信を制限している可能性があります。ローカルサーバー経由でお試しください）' : '';
+              const hint = isFileProtocol ? '（※HTMLをfile://で直接開いているためブラウザが通信を制限している可能性があります）' : '';
               lastErrorMsg = `${err.message || '通信エラー'} ${hint}`.trim();
               break;
             }
@@ -2293,7 +2148,7 @@
       updateGeminiKeyBadge();
 
       testBtn.disabled = true;
-      resultBox.className = 'rounded-lg p-2.5 text-xs bg-blue-50 border border-blue-200 text-blue-700';
+      resultBox.className = 'rounded-xl p-3 text-xs bg-blue-50 border border-blue-200 text-blue-700';
       resultBox.textContent = 'Gemini APIへ接続テスト中（最大12秒で応答確認）...';
       resultBox.classList.remove('hidden');
 
@@ -2304,11 +2159,11 @@
           (m) => { resultBox.textContent = `接続テスト中... (${m})`; },
           12000
         );
-        resultBox.className = 'rounded-lg p-2.5 text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium';
+        resultBox.className = 'rounded-xl p-3 text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 font-medium';
         resultBox.textContent = `接続成功！使用可能モデル: ${modelUsed}`;
         showToast(`Gemini接続テスト成功 (${modelUsed})`);
       } catch (err) {
-        resultBox.className = 'rounded-lg p-2.5 text-xs bg-rose-50 border border-rose-200 text-rose-700 break-all';
+        resultBox.className = 'rounded-xl p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 break-all';
         resultBox.textContent = `接続エラー: ${err.message}`;
         showToast('接続テストに失敗しました。エラー詳細を確認してください', 'error');
       } finally {
@@ -2354,7 +2209,7 @@
 
 【高精度読み取り・検算ルール】
 1. レシートに印字された商品名・単価・数量・値引きを1行ずつ正確に読み取ってください（数字の「0/6/8/9」や「1/7」の誤読に注意）。
-2. 数量×単価（例：「2個 @150」なら 300）で計算し、値引き・割引・クーポン・ポイント利用は必ずマイナス整数（例: -50, -100）として独立した明細または該当値引き行として出力してください。
+2. 数量×単価（例：「2個 @150」なら 300）で計算し、値引き・割引・クーポン・ポイント利用は必ずマイナス整数（例: -50, -100）として出力してください。
 3. 外税レシートで各商品が税抜表示の場合は、消費税（8%または10%）を加味した実支払額になるよう調整するか、外税行を別明細として含めて、レシートの支払合計金額と明細の合計が大きくズレないように検算してください。
 4. 小計・合計・お預り・お釣り・会員番号・レシートNo.・税率ごとの対象額まとめ行は商品明細から除外してください。
 5. majorId / mediumId / minorId は必ず以下の【分類ID一覧】から最も適切なIDを選んでください。
@@ -2398,15 +2253,11 @@ ${categoryListText}`;
       }
       if (parsed.payment) {
         const matchedPay = appState.payments.find((p) => p.includes(parsed.payment) || parsed.payment.includes(p));
-        if (matchedPay) {
-          document.getElementById('form-payment').value = matchedPay;
-        }
+        if (matchedPay) document.getElementById('form-payment').value = matchedPay;
       }
 
       const items = Array.isArray(parsed.items) ? parsed.items : [];
-      if (items.length === 0) {
-        throw new Error('商品明細を抽出できませんでした');
-      }
+      if (items.length === 0) throw new Error('商品明細を抽出できませんでした');
 
       const container = document.getElementById('item-rows-container');
       container.innerHTML = '';
@@ -2424,14 +2275,14 @@ ${categoryListText}`;
         .map((i) => `${i.name} ¥${Number(i.price).toLocaleString()}`)
         .join('\n');
 
-      showToast(`AIがレシートから${items.length}点の明細を自動抽出しました (${modelUsed})`);
+      showToast(`AIが${items.length}点の明細と分類を自動抽出しました (${modelUsed})`);
     }
 
     async function analyzeQueuedReceiptsWithGemini() {
       const apiKey = getSavedGeminiApiKey();
       if (!apiKey) {
-        showToast('先に「APIキー・モデル設定」からGemini APIキーを登録してください', 'error');
-        openMasterModal('ai');
+        showToast('先にAPIキーを設定してください', 'error');
+        openAiKeySettings();
         return;
       }
 
@@ -2476,7 +2327,12 @@ ${categoryListText}`;
         }
 
         const categoryListText = buildCategoryHierarchyPromptText();
-        const promptText = buildReceiptAnalysisPrompt(categoryListText);
+        const promptText = `添付の分割レシート画像から重複を除いて統合し、以下のJSON形式のみを出力してください（マークダウン不要）。
+{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
+ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
+
+【分類ID一覧】
+${categoryListText}`;
 
         const { data, modelUsed } = await callGeminiWithFallback(
           apiKey,
@@ -2527,7 +2383,7 @@ ${categoryListText}`;
       const apiKey = getSavedGeminiApiKey();
       if (!apiKey) {
         showToast('先に「APIキー・モデル設定」からGemini APIキーを登録してください', 'error');
-        openMasterModal('ai');
+        openAiKeySettings();
         return;
       }
 
@@ -2601,40 +2457,47 @@ ${categoryListText}`;
           errDetailBox.textContent = `詳細エラー: ${err.message}`;
           errDetailBox.classList.remove('hidden');
         }
-        showToast('Gemini AI解析に失敗しました。下の詳細エラーを確認してください', 'error');
+        showToast('AI解析に失敗しました。エラー詳細を確認してください', 'error');
       } finally {
         aiBtn.disabled = false;
       }
     }
 
     function insertSampleReceiptText() {
-      const today = getTodayDateStr().replace(/-/g, '/');
-      document.getElementById('receipt-raw-text').value =
-`${today} イオン 駅前店
-国産若鶏もも肉 580
-トマト 3個入 298
-食パン 6枚切 168
-キッチンペーパー 248`;
+      document.getElementById('receipt-raw-text').value = [
+        `${getTodayDateStr().replace(/-/g, '/')} ライフ 駅前店`,
+        '国産若鶏もも肉 648',
+        'トマト 3個 298',
+        'おいしい牛乳 238',
+        '値引き -50',
+        'ボックスティッシュ 5箱 398',
+        '小計 1,532',
+        '合計 1,532',
+        'PayPay支払い'
+      ].join('\n');
     }
 
-    function guessCategoryByItemName(itemName) {
-      const name = itemName.toLowerCase();
+    function guessCategoryByProductName(productName) {
       const rules = [
-        { keywords: ['キャベツ', 'トマト', 'にんじん', '玉ねぎ', 'じゃがいも', 'りんご', 'バナナ', '野菜', '果物'], majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_veg' },
-        { keywords: ['豚', '鶏', '牛', '肉', '鮭', 'さば', 'マグロ', '刺身', '魚'], majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_meat_fish' },
-        { keywords: ['牛乳', '卵', 'たまご', '豆腐', '納豆', 'ヨーグルト', 'チーズ'], majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_dairy_egg' },
-        { keywords: ['米', 'パン', 'うどん', 'そば', 'パスタ', 'ラーメン'], majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_staple' },
-        { keywords: ['コーヒー', 'お茶', '水', 'ビール', '酒', 'チョコ', '菓子', 'アイス'], majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_snack_drink' },
-        { keywords: ['弁当', '惣菜', 'サラダ', '唐揚げ', '冷凍'], majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_deli' },
-        { keywords: ['ティッシュ', 'トイレット', 'ペーパー'], majorId: 'cat_daily', mediumId: 'med_consumables', minorId: 'min_paper' },
-        { keywords: ['洗剤', 'シャンプー', '石鹸', 'スポンジ', 'ラップ'], majorId: 'cat_daily', mediumId: 'med_consumables', minorId: 'min_kitchen_bath' },
-        { keywords: ['薬', 'マスク', '絆創膏', 'ビタミン'], majorId: 'cat_medical', mediumId: 'med_hospital', minorId: 'min_medicine' }
+        { keywords: ['野菜', 'キャベツ', 'トマト', 'きゅうり', '玉ねぎ', 'りんご', 'バナナ', '果物', 'サラダ'], maj: '食費', med: '食料品', min: '野菜' },
+        { keywords: ['肉', '豚', '牛', '鶏', '魚', '鮭', 'さば', '刺身', 'ハム', 'ソーセージ'], maj: '食費', med: '食料品', min: '肉' },
+        { keywords: ['牛乳', '卵', 'たまご', '豆腐', '納豆', 'ヨーグルト', 'チーズ'], maj: '食費', med: '食料品', min: '乳製品' },
+        { keywords: ['パン', '米', 'おにぎり', 'うどん', 'そば', 'パスタ', '麺'], maj: '食費', med: '食料品', min: '米' },
+        { keywords: ['茶', '水', 'コーヒー', 'ジュース', 'ビール', '酒', '菓子', 'チョコ', 'アイス'], maj: '食費', med: '食料品', min: 'お菓子' },
+        { keywords: ['弁当', '惣菜', '唐揚げ', 'コロッケ', '冷凍'], maj: '食費', med: '食料品', min: '惣菜' },
+        { keywords: ['ランチ', '定食', 'ラーメン', 'カフェ', 'スタバ', 'マック'], maj: '食費', med: '外食', min: 'ランチ' },
+        { keywords: ['洗剤', 'シャンプー', '石鹸', 'スポンジ', '歯磨き'], maj: '日用品', med: '消耗品', min: '洗剤' },
+        { keywords: ['ティッシュ', 'トイレットペーパー', 'キッチンペーパー', 'ゴミ袋'], maj: '日用品', med: '消耗品', min: 'ティッシュ' },
+        { keywords: ['薬', 'マスク', '絆創膏', '病院', 'クリニック'], maj: '医療', med: '病院', min: '処方薬' }
       ];
 
       for (const r of rules) {
-        if (r.keywords.some((kw) => name.includes(kw))) {
-          if (appState.categories.some((c) => c.id === r.majorId)) {
-            return { majorId: r.majorId, mediumId: r.mediumId, minorId: r.minorId };
+        if (r.keywords.some((kw) => productName.includes(kw))) {
+          const maj = appState.categories.find((c) => c.name.includes(r.maj));
+          if (maj) {
+            const med = maj.mediums.find((m) => m.name.includes(r.med)) || maj.mediums[0];
+            const min = med?.minors.find((n) => n.name.includes(r.min)) || med?.minors[0];
+            return { majorId: maj.id, mediumId: med?.id || '', minorId: min?.id || '' };
           }
         }
       }
@@ -2650,76 +2513,63 @@ ${categoryListText}`;
       const raw = document.getElementById('receipt-raw-text').value || '';
       const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       if (lines.length === 0) {
-        showToast('解析するレシートテキストを入力してください', 'error');
+        showToast('解析するテキストを入力してください', 'error');
         return;
       }
 
-      const dateMatch = raw.match(/(20\d{2})[\/\-年](\d{1,2})[\/\-月](\d{1,2})/);
+      const fullText = lines.join('\n');
+      const dateMatch = fullText.match(/(20\d{2})[\/\-\.年](\d{1,2})[\/\-\.月](\d{1,2})/);
       if (dateMatch) {
         const parsedDate = `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, '0')}-${String(dateMatch[3]).padStart(2, '0')}`;
-        if (sanitizeDate(parsedDate)) {
-          document.getElementById('form-date').value = parsedDate;
+        if (sanitizeDate(parsedDate)) document.getElementById('form-date').value = parsedDate;
+      }
+
+      const matchedStore = appState.stores.find((s) => fullText.includes(s));
+      if (matchedStore) {
+        document.getElementById('form-store').value = matchedStore;
+      } else {
+        const firstNonNumLine = lines.find((l) => !/\d{3,}/.test(l) && l.length >= 2 && l.length <= 24);
+        if (firstNonNumLine) document.getElementById('form-store').value = sanitizeText(firstNonNumLine, 60);
+      }
+
+      const matchedPay = appState.payments.find((p) => fullText.includes(p.split(' ')[0]));
+      if (matchedPay) document.getElementById('form-payment').value = matchedPay;
+
+      const ignoreWords = ['小計', '合計', 'お預', 'お釣', '釣銭', '外税', '内税', '消費税', '対象', 'クレジット', '現金', 'PayPay', 'ポイント', '領収', 'TEL', '電話', 'No.'];
+      const extractedItems = [];
+
+      for (const line of lines) {
+        if (ignoreWords.some((w) => line.includes(w))) continue;
+        const m = line.match(/^(.+?)\s+[¥￥]?\s*([\-▲△]?\s*\d{1,3}(?:,\d{3})*|\d+)\s*円?\s*[*※軽]?$/);
+        if (m) {
+          const itemName = sanitizeText(m[1].replace(/[*※軽]$/, '').trim(), 80);
+          const rawNumStr = m[2].replace(/[,円\s]/g, '').replace(/^[▲△]/, '-');
+          const price = Number(rawNumStr);
+          if (itemName && Number.isFinite(price) && price !== 0 && Math.abs(price) < 1000000) {
+            const cat = guessCategoryByProductName(itemName);
+            extractedItems.push({ name: itemName, price, ...cat });
+          }
         }
       }
 
-      const knownStore = appState.stores.find((s) => raw.includes(s));
-      if (knownStore) {
-        document.getElementById('form-store').value = knownStore;
-      } else if (lines[0] && !/\d{3,}/.test(lines[0])) {
-        document.getElementById('form-store').value = lines[0].slice(0, 40);
-      }
-
-      const skipWords = ['合計', '小計', '消費税', '外税', '内税', 'お預り', 'お釣り', '釣銭', 'ポイント', '対象計', 'tel', '登録番号'];
-      const parsedItems = [];
-
-      for (const line of lines) {
-        if (skipWords.some((w) => line.toLowerCase().includes(w))) continue;
-        if (/^\d{4}[\/\-年]\d{1,2}[\/\-月]\d{1,2}日?$/.test(line)) continue;
-
-        const priceMatch = line.match(/([\-−▲△]?)\s*[¥￥]?\s*([\d,]{1,8})\s*円?\s*$/);
-        if (!priceMatch) continue;
-
-        const isMinus = Boolean(priceMatch[1]);
-        const absPrice = Number(priceMatch[2].replace(/,/g, ''));
-        if (!Number.isFinite(absPrice) || absPrice <= 0 || absPrice > 10000000) continue;
-        const price = isMinus ? -absPrice : absPrice;
-
-        const namePart = line
-          .slice(0, priceMatch.index)
-          .replace(/[¥￥]/g, '')
-          .trim();
-
-        if (!namePart || namePart.length < 1) continue;
-
-        const cats = guessCategoryByItemName(namePart);
-        parsedItems.push({
-          name: namePart,
-          price,
-          ...cats
-        });
-      }
-
-      if (parsedItems.length === 0) {
-        showToast('商品名と金額のペアを抽出できませんでした。書式を確認してください', 'error');
+      if (extractedItems.length === 0) {
+        showToast('商品行と金額を自動抽出できませんでした。手動で入力してください', 'error');
         return;
       }
 
       const container = document.getElementById('item-rows-container');
       container.innerHTML = '';
-      for (const itm of parsedItems) {
-        addItemRow(itm);
-      }
-      showToast(`${parsedItems.length}点の商品を明細フォームに反映しました`);
+      for (const itm of extractedItems) addItemRow(itm);
+      showToast(`${extractedItems.length}点の商品を抽出してフォームに反映しました`);
     }
 
     // =========================================================================
-    // 8. マスタ管理モーダル（分類階層・購入先・支払方法・AI設定）
+    // 6. マスタ管理（大・中・小分類 / 購入先 / 支払方法）
     // =========================================================================
-    function openMasterModal(tab = 'categories') {
+    function openMasterModal() {
       const modal = document.getElementById('master-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
-      switchMasterTab(tab);
       renderAllMasterViews();
       loadGeminiKeyToInput();
     }
@@ -2730,18 +2580,22 @@ ${categoryListText}`;
       modal.classList.remove('flex');
       syncFormMasterOptions();
       refreshDashboard();
-      const container = document.getElementById('item-rows-container');
-      if (container.children.length === 0) addItemRow();
     }
 
     function switchMasterTab(tab) {
-      for (const t of ['categories', 'stores', 'payments', 'ai']) {
-        document.getElementById(`master-tab-${t}`).classList.toggle('hidden', t !== tab);
-        document.getElementById(`tab-btn-${t}`).classList.toggle('tab-active', t === tab);
+      const tabs = ['categories', 'stores', 'payments', 'ai'];
+      for (const t of tabs) {
+        const btn = document.getElementById(`master-tab-${t}`);
+        const panel = document.getElementById(`master-panel-${t}`);
+        if (t === tab) {
+          btn.className = 'px-4 py-2.5 text-sm font-bold rounded-t-xl border-t border-x border-slate-200 bg-white text-brand-600 -mb-px shrink-0';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'px-4 py-2.5 text-sm font-medium rounded-t-xl text-slate-600 hover:text-slate-900 shrink-0';
+          panel.classList.add('hidden');
+        }
       }
-      if (tab === 'ai') {
-        loadGeminiKeyToInput();
-      }
+      if (tab === 'ai') loadGeminiKeyToInput();
     }
 
     function renderAllMasterViews() {
@@ -2761,7 +2615,6 @@ ${categoryListText}`;
       }
       const currentMedium = currentMajor?.mediums.find((m) => m.id === selectedMasterMediumId);
 
-      document.getElementById('master-major-count').textContent = `${appState.categories.length}件`;
       document.getElementById('selected-major-label').textContent = currentMajor ? `(${currentMajor.name})` : '';
       document.getElementById('selected-medium-label').textContent = currentMedium ? `(${currentMedium.name})` : '';
 
@@ -2786,6 +2639,35 @@ ${categoryListText}`;
         ? currentMajor.mediums
             .map((m) => {
               const active = m.id === selectedMasterMediumId;
+              return `
+                <div class="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer ${active ? 'bg-brand-50 text-brand-700 font-bold border border-brand-200' : 'hover:bg-slate-100 text-slate-700'}" data-action="select-master-medium" data-id="${escapeAttr(m.id)}">
+                  <span class="truncate flex-1">${escapeHtml(m.name)}</span>
+                  <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                    <button type="button" data-action="rename-medium" data-id="${escapeAttr(m.id)}" class="p-1 text-slate-400 hover:text-brand-600" title="名称変更"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                    <button type="button" data-action="delete-medium" data-id="${escapeAttr(m.id)}" class="p-1 text-slate-400 hover:text-rose-600" title="削除"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')
+        : '<div class="text-xs text-slate-400 p-2">大分類を選択してください</div>';
+
+      const minList = document.getElementById('master-minor-list');
+      minList.innerHTML = currentMedium
+        ? currentMedium.minors
+            .map((n) => `
+              <div class="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-100 text-slate-700">
+                <span class="truncate flex-1">${escapeHtml(n.name)}</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-action="rename-minor" data-id="${escapeAttr(n.id)}" class="p-1 text-slate-400 hover:text-brand-600" title="名称変更"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                  <button type="button" data-action="delete-minor" data-id="${escapeAttr(n.id)}" class="p-1 text-slate-400 hover:text-rose-600" title="削除"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                </div>
+              </div>
+            `)
+            .join('')
+        : '<div class="text-xs text-slate-400 p-2">中分類を選択してください</div>';
+    }
+
     async function addMajorCategory() {
       const input = document.getElementById('new-major-name');
       const name = sanitizeText(input.value, 50);
@@ -2819,7 +2701,7 @@ ${categoryListText}`;
         showToast('中分類名を入力してください', 'error');
         return;
       }
-      const ok = await showConfirm('中分類の追加', `「${currentMajor.name}」に中分類「${name}」を追加しますか？`);
+      const ok = await showConfirm('中分類の追加', `大分類「${currentMajor.name}」に中分類「${name}」を追加しますか？`);
       if (!ok) return;
 
       const newMed = {
@@ -2845,7 +2727,7 @@ ${categoryListText}`;
         showToast('小分類名を入力してください', 'error');
         return;
       }
-      const ok = await showConfirm('小分類の追加', `「${currentMedium.name}」に小分類「${name}」を追加しますか？`);
+      const ok = await showConfirm('小分類の追加', `中分類「${currentMedium.name}」に小分類「${name}」を追加しますか？`);
       if (!ok) return;
 
       currentMedium.minors.push({ id: uid('min'), name });
@@ -2855,15 +2737,95 @@ ${categoryListText}`;
       showToast(`小分類「${name}」を追加しました`);
     }
 
+    async function renameCategoryNode(level, id) {
+      if (level === 'major') {
+        const maj = appState.categories.find((c) => c.id === id);
+        if (!maj) return;
+        const nextName = await showPrompt('大分類の名称変更', maj.name);
+        if (nextName && nextName !== maj.name) {
+          const ok = await showConfirm('大分類の変更', `大分類「${maj.name}」を「${nextName}」に変更しますか？`);
+          if (!ok) return;
+          maj.name = sanitizeText(nextName, 50, maj.name);
+          saveAppState();
+          renderMasterCategories();
+          showToast('大分類名を変更しました');
+        }
+      } else if (level === 'medium') {
+        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
+        const med = maj?.mediums.find((m) => m.id === id);
+        if (!med) return;
+        const nextName = await showPrompt('中分類の名称変更', med.name);
+        if (nextName && nextName !== med.name) {
+          const ok = await showConfirm('中分類の変更', `中分類「${med.name}」を「${nextName}」に変更しますか？`);
+          if (!ok) return;
+          med.name = sanitizeText(nextName, 50, med.name);
+          saveAppState();
+          renderMasterCategories();
+          showToast('中分類名を変更しました');
+        }
+      } else if (level === 'minor') {
+        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
+        const med = maj?.mediums.find((m) => m.id === selectedMasterMediumId);
+        const min = med?.minors.find((n) => n.id === id);
+        if (!min) return;
+        const nextName = await showPrompt('小分類の名称変更', min.name);
+        if (nextName && nextName !== min.name) {
+          const ok = await showConfirm('小分類の変更', `小分類「${min.name}」を「${nextName}」に変更しますか？`);
+          if (!ok) return;
+          min.name = sanitizeText(nextName, 50, min.name);
+          saveAppState();
+          renderMasterCategories();
+          showToast('小分類名を変更しました');
+        }
+      }
+    }
+
+    async function deleteCategoryNode(level, id) {
+      if (level === 'major') {
+        if (appState.categories.length <= 1) {
+          showToast('大分類は最低1つ残す必要があります', 'error');
+          return;
+        }
+        const target = appState.categories.find((c) => c.id === id);
+        const ok = await showConfirm('大分類の削除', `大分類「${target?.name || ''}」とその配下の中・小分類を削除しますか？`);
+        if (!ok) return;
+        appState.categories = appState.categories.filter((c) => c.id !== id);
+      } else if (level === 'medium') {
+        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
+        if (!maj || maj.mediums.length <= 1) {
+          showToast('中分類は最低1つ残す必要があります', 'error');
+          return;
+        }
+        const target = maj.mediums.find((m) => m.id === id);
+        const ok = await showConfirm('中分類の削除', `中分類「${target?.name || ''}」を削除しますか？`);
+        if (!ok) return;
+        maj.mediums = maj.mediums.filter((m) => m.id !== id);
+      } else if (level === 'minor') {
+        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
+        const med = maj?.mediums.find((m) => m.id === selectedMasterMediumId);
+        if (!med || med.minors.length <= 1) {
+          showToast('小分類は最低1つ残す必要があります', 'error');
+          return;
+        }
+        const target = med.minors.find((n) => n.id === id);
+        const ok = await showConfirm('小分類の削除', `小分類「${target?.name || ''}」を削除しますか？`);
+        if (!ok) return;
+        med.minors = med.minors.filter((n) => n.id !== id);
+      }
+      saveAppState();
+      renderMasterCategories();
+      showToast('分類を削除しました');
+    }
+
     function renderMasterStores() {
       const list = document.getElementById('master-store-list');
       list.innerHTML = appState.stores
         .map((s, idx) => `
-          <div class="py-2 px-1 flex items-center justify-between text-xs sm:text-sm">
+          <div class="flex items-center justify-between px-4 py-2.5 bg-white text-sm">
             <span class="font-medium text-slate-800">${escapeHtml(s)}</span>
             <div class="flex items-center gap-2">
-              <button type="button" data-action="rename-store" data-idx="${idx}" class="text-slate-400 hover:text-brand-600 px-1.5 py-1"><i class="fa-solid fa-pen"></i></button>
-              <button type="button" data-action="delete-store" data-idx="${idx}" class="text-slate-400 hover:text-rose-600 px-1.5 py-1"><i class="fa-solid fa-trash-can"></i></button>
+              <button type="button" data-action="rename-store" data-idx="${idx}" class="text-xs text-slate-500 hover:text-brand-600 px-2 py-1">変更</button>
+              <button type="button" data-action="delete-store" data-idx="${idx}" class="text-xs text-rose-500 hover:text-rose-700 px-2 py-1">削除</button>
             </div>
           </div>
         `)
@@ -2872,16 +2834,13 @@ ${categoryListText}`;
 
     async function addStoreMaster() {
       const input = document.getElementById('new-store-name');
-      const name = sanitizeText(input.value, 80);
-      if (!name) {
-        showToast('購入先（店舗名）を入力してください', 'error');
-        return;
-      }
+      const name = sanitizeText(input.value, 60);
+      if (!name) return;
       if (appState.stores.includes(name)) {
-        showToast('すでに登録されています', 'error');
+        showToast('すでに登録済みの店舗名です', 'error');
         return;
       }
-      const ok = await showConfirm('購入先の追加', `購入先「${name}」を追加しますか？`);
+      const ok = await showConfirm('購入先の追加', `購入先（店舗）「${name}」を追加しますか？`);
       if (!ok) return;
 
       appState.stores.unshift(name);
@@ -2895,11 +2854,11 @@ ${categoryListText}`;
       const list = document.getElementById('master-payment-list');
       list.innerHTML = appState.payments
         .map((p, idx) => `
-          <div class="py-2 px-1 flex items-center justify-between text-xs sm:text-sm">
+          <div class="flex items-center justify-between px-4 py-2.5 bg-white text-sm">
             <span class="font-medium text-slate-800">${escapeHtml(p)}</span>
             <div class="flex items-center gap-2">
-              <button type="button" data-action="rename-payment" data-idx="${idx}" class="text-slate-400 hover:text-brand-600 px-1.5 py-1"><i class="fa-solid fa-pen"></i></button>
-              <button type="button" data-action="delete-payment" data-idx="${idx}" class="text-slate-400 hover:text-rose-600 px-1.5 py-1"><i class="fa-solid fa-trash-can"></i></button>
+              <button type="button" data-action="rename-payment" data-idx="${idx}" class="text-xs text-slate-500 hover:text-brand-600 px-2 py-1">変更</button>
+              <button type="button" data-action="delete-payment" data-idx="${idx}" class="text-xs text-rose-500 hover:text-rose-700 px-2 py-1">削除</button>
             </div>
           </div>
         `)
@@ -2908,13 +2867,10 @@ ${categoryListText}`;
 
     async function addPaymentMaster() {
       const input = document.getElementById('new-payment-name');
-      const name = sanitizeText(input.value, 60);
-      if (!name) {
-        showToast('支払方法名を入力してください', 'error');
-        return;
-      }
+      const name = sanitizeText(input.value, 50);
+      if (!name) return;
       if (appState.payments.includes(name)) {
-        showToast('すでに登録されています', 'error');
+        showToast('すでに登録済みの支払方法です', 'error');
         return;
       }
       const ok = await showConfirm('支払方法の追加', `支払方法「${name}」を追加しますか？`);
@@ -2928,30 +2884,90 @@ ${categoryListText}`;
     }
 
     async function quickAddMaster(type) {
-      const label = type === 'stores' ? '新しい購入先（店舗名）を追加' : '新しい支払方法を追加';
-      const val = await showPrompt(label, '');
-      const sanitized = sanitizeText(val || '', 60);
-      if (!sanitized) return;
-
       if (type === 'stores') {
-        if (!appState.stores.includes(sanitized)) appState.stores.unshift(sanitized);
-        saveAppState();
-        syncFormMasterOptions();
-        document.getElementById('form-store').value = sanitized;
-      } else {
-        if (!appState.payments.includes(sanitized)) appState.payments.push(sanitized);
-        saveAppState();
-        syncFormMasterOptions();
-        document.getElementById('form-payment').value = sanitized;
+        const name = await showPrompt('新しい購入先（店舗名）を追加');
+        if (name) {
+          const clean = sanitizeText(name, 60);
+          if (!clean) return;
+          const ok = await showConfirm('購入先の追加', `購入先「${clean}」を追加しますか？`);
+          if (!ok) return;
+          if (!appState.stores.includes(clean)) appState.stores.unshift(clean);
+          saveAppState();
+          syncFormMasterOptions();
+          document.getElementById('form-store').value = clean;
+          showToast(`店舗「${clean}」を追加しました`);
+        }
+      } else if (type === 'payments') {
+        const name = await showPrompt('新しい支払方法を追加');
+        if (name) {
+          const clean = sanitizeText(name, 50);
+          if (!clean) return;
+          const ok = await showConfirm('支払方法の追加', `支払方法「${clean}」を追加しますか？`);
+          if (!ok) return;
+          if (!appState.payments.includes(clean)) appState.payments.push(clean);
+          saveAppState();
+          syncFormMasterOptions();
+          document.getElementById('form-payment').value = clean;
+          showToast(`支払方法「${clean}」を追加しました`);
+        }
       }
-      showToast(`「${sanitized}」を追加しました`);
     }
 
     // =========================================================================
-    // 9. CSV / JSON エクスポート・インポート・初期化
+    // 7. データ入出力（CSV / JSON / サンプル復元 / 初期化）
     // =========================================================================
-    function downloadFile(content, filename, mimeType) {
-      const blob = new Blob([content], { type: mimeType });
+    function toggleDataMenu(event) {
+      if (event) event.stopPropagation();
+      const dropdown = document.getElementById('data-menu-dropdown');
+      const btn = document.getElementById('data-menu-btn');
+      if (!dropdown) return;
+      const isHidden = dropdown.classList.contains('hidden');
+      dropdown.classList.toggle('hidden', !isHidden);
+      if (btn) btn.setAttribute('aria-expanded', String(isHidden));
+    }
+
+    function closeDataMenu() {
+      const dropdown = document.getElementById('data-menu-dropdown');
+      const btn = document.getElementById('data-menu-btn');
+      if (dropdown) dropdown.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function exportCSV() {
+      const rows = [['レシートID', '購入日', '購入先', '支払方法', '商品名', '金額', '大分類', '中分類', '小分類', 'メモ']];
+      for (const rec of appState.receipts) {
+        for (const itm of rec.items || []) {
+          const names = findCategoryNames(itm.majorId, itm.mediumId, itm.minorId);
+          rows.push([
+            rec.id,
+            rec.date,
+            rec.store,
+            rec.payment,
+            itm.name,
+            String(itm.price),
+            names.majorName,
+            names.mediumName,
+            names.minorName,
+            rec.memo || ''
+          ]);
+        }
+      }
+      const csvContent = '\uFEFF' + rows
+        .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+        .join('\r\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      downloadBlob(blob, `kakeibo_${currentMonth}.csv`);
+      showToast('CSVファイルを出力しました');
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      downloadBlob(blob, `kakeibo_backup_${getTodayDateStr()}.json`);
+      showToast('JSONバックアップを保存しました');
+    }
+
+    function downloadBlob(blob, filename) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -2962,75 +2978,34 @@ ${categoryListText}`;
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function csvCell(val) {
-      const str = String(val ?? '');
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-
-    function exportCSV() {
-      const headers = ['購入日', '購入先', '支払方法', '商品名', '大分類', '中分類', '小分類', '金額', 'メモ'];
-      const rows = [headers.map(csvCell).join(',')];
-
-      const sorted = [...appState.receipts].sort((a, b) => a.date.localeCompare(b.date));
-      for (const rec of sorted) {
-        for (const itm of rec.items || []) {
-          const names = findCategoryNames(itm.majorId, itm.mediumId, itm.minorId);
-          rows.push([
-            rec.date,
-            rec.store,
-            rec.payment,
-            itm.name,
-            names.majorName,
-            names.mediumName,
-            names.minorName,
-            itm.price,
-            rec.memo || ''
-          ].map(csvCell).join(','));
-        }
-      }
-
-      const bom = '\uFEFF';
-      downloadFile(bom + rows.join('\r\n'), `kakeibo_${getTodayDateStr()}.csv`, 'text/csv;charset=utf-8;');
-      showToast('CSVファイルをダウンロードしました');
-    }
-
-    function exportJSON() {
-      const jsonStr = JSON.stringify(appState, null, 2);
-      downloadFile(jsonStr, `kakeibo_backup_${getTodayDateStr()}.json`, 'application/json');
-      showToast('バックアップ(JSON)を保存しました');
-    }
-
-    function importJSON(event) {
+    async function importJSON(event) {
       const file = event.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          const parsed = JSON.parse(reader.result);
-          const sanitized = sanitizeAppState(parsed);
-          const ok = await showConfirm('バックアップの復元', `読み込んだデータ（レシート ${sanitized.receipts.length}件）で現在のデータを上書き復元しますか？`);
-          if (!ok) return;
-          appState = sanitized;
-          saveAppState();
-          syncFormMasterOptions();
-          resetReceiptForm();
-          refreshDashboard();
-          showToast('バックアップからデータを復元しました');
-        } catch (err) {
-          console.error(err);
-          showToast('JSONファイルの形式が正しくありません', 'error');
-        } finally {
-          event.target.value = '';
-        }
-      };
-      reader.readAsText(file);
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const ok = await showConfirm('バックアップの復元', '現在の家計簿データをバックアップファイルの内容で上書きしますか？');
+        if (!ok) return;
+        appState = sanitizeAppState(parsed);
+        saveAppState();
+        syncFormMasterOptions();
+        resetReceiptForm();
+        refreshDashboard();
+        showToast('バックアップデータを復元しました');
+      } catch (e) {
+        showToast('不正なJSONファイルです', 'error');
+      } finally {
+        event.target.value = '';
+      }
     }
 
     async function resetToSampleData() {
-      const ok = await showConfirm('サンプルデータの再投入', '現在のデータをサンプルデータで初期化しますか？');
+      const ok = await showConfirm('サンプルデータの再投入', '現在のデータを初期サンプルデータに置き換えますか？');
       if (!ok) return;
       appState = createDefaultData();
       saveAppState();
+      currentMonth = getTodayMonthStr();
+      document.getElementById('current-month-picker').value = currentMonth;
       syncFormMasterOptions();
       resetReceiptForm();
       refreshDashboard();
@@ -3038,211 +3013,128 @@ ${categoryListText}`;
     }
 
     async function clearAllData() {
-      const ok = await showConfirm('全データの初期化', '登録済みのレシート履歴をすべて削除しますか？（カテゴリー・店舗マスタは保持されます）');
+      const ok = await showConfirm('全データの初期化', 'すべての購入履歴を削除し、空の状態に初期化しますか？（分類・店舗マスタは保持されます）');
       if (!ok) return;
       appState.receipts = [];
       saveAppState();
       resetReceiptForm();
       refreshDashboard();
-      showToast('すべての購入履歴を削除しました');
-    }
-
-    function toggleDataMenu(event) {
-      if (event) event.stopPropagation();
-      const dropdown = document.getElementById('data-menu-dropdown');
-      if (!dropdown) return;
-      dropdown.classList.toggle('hidden');
-    }
-
-    function closeDataMenu() {
-      const dropdown = document.getElementById('data-menu-dropdown');
-      if (dropdown) dropdown.classList.add('hidden');
+      showToast('購入履歴をすべて初期化しました');
     }
 
     // =========================================================================
-    // 10. イベント委譲 & 初期化
+    // 8. グローバルイベント委譲 & ドラッグ&ドロップ設定
     // =========================================================================
     document.addEventListener('click', async (e) => {
-      const menuContainer = document.getElementById('data-menu-container');
-      if (menuContainer && !menuContainer.contains(e.target)) {
+      const dataMenuContainer = document.getElementById('data-menu-container');
+      if (dataMenuContainer && !dataMenuContainer.contains(e.target)) {
         closeDataMenu();
       }
 
-      const target = e.target.closest('[data-action]');
-      if (!target) return;
-      const action = target.dataset.action;
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
 
       if (action === 'toggle-node') {
-        const key = target.dataset.key;
+        const key = btn.dataset.key;
         if (expandedNodes.has(key)) expandedNodes.delete(key);
         else expandedNodes.add(key);
         refreshDashboard();
       } else if (action === 'edit-receipt') {
-        startEditReceipt(target.dataset.id);
+        startEditReceipt(btn.dataset.id);
       } else if (action === 'delete-receipt') {
-        deleteReceipt(target.dataset.id);
+        await deleteReceipt(btn.dataset.id);
       } else if (action === 'remove-row') {
-        removeItemRow(target.dataset.rowId);
+        removeItemRow(btn.dataset.rowId);
       } else if (action === 'select-master-major') {
-        selectedMasterMajorId = target.dataset.id;
+        selectedMasterMajorId = btn.dataset.id;
         const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
         selectedMasterMediumId = maj?.mediums[0]?.id || '';
         renderMasterCategories();
       } else if (action === 'select-master-medium') {
-        selectedMasterMediumId = target.dataset.id;
+        selectedMasterMediumId = btn.dataset.id;
         renderMasterCategories();
       } else if (action === 'rename-major') {
-        const maj = appState.categories.find((c) => c.id === target.dataset.id);
-        if (!maj) return;
-        const next = await showPrompt('大分類の名称変更', maj.name);
-        const sanitizedNext = sanitizeText(next || '', 50);
-        if (sanitizedNext && sanitizedNext !== maj.name) {
-          const ok = await showConfirm('大分類の名称変更', `大分類「${maj.name}」を「${sanitizedNext}」に変更しますか？`);
-          if (!ok) return;
-          maj.name = sanitizedNext;
-          saveAppState();
-          renderMasterCategories();
-          showToast(`大分類を「${sanitizedNext}」に変更しました`);
-        }
+        await renameCategoryNode('major', btn.dataset.id);
       } else if (action === 'delete-major') {
-        if (appState.categories.length <= 1) {
-          showToast('大分類は最低1つ必要です', 'error');
-          return;
-        }
-        const maj = appState.categories.find((c) => c.id === target.dataset.id);
-        const ok = await showConfirm('大分類の削除', `大分類「${maj?.name || ''}」を削除しますか？`);
-        if (!ok) return;
-        appState.categories = appState.categories.filter((c) => c.id !== target.dataset.id);
-        saveAppState();
-        renderMasterCategories();
-        showToast('大分類を削除しました');
+        await deleteCategoryNode('major', btn.dataset.id);
       } else if (action === 'rename-medium') {
-        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
-        const med = maj?.mediums.find((m) => m.id === target.dataset.id);
-        if (!med) return;
-        const next = await showPrompt('中分類の名称変更', med.name);
-        const sanitizedNext = sanitizeText(next || '', 50);
-        if (sanitizedNext && sanitizedNext !== med.name) {
-          const ok = await showConfirm('中分類の名称変更', `中分類「${med.name}」を「${sanitizedNext}」に変更しますか？`);
-          if (!ok) return;
-          med.name = sanitizedNext;
-          saveAppState();
-          renderMasterCategories();
-          showToast(`中分類を「${sanitizedNext}」に変更しました`);
-        }
+        await renameCategoryNode('medium', btn.dataset.id);
       } else if (action === 'delete-medium') {
-        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
-        if (!maj || maj.mediums.length <= 1) {
-          showToast('中分類は最低1つ必要です', 'error');
-          return;
-        }
-        const med = maj.mediums.find((m) => m.id === target.dataset.id);
-        const ok = await showConfirm('中分類の削除', `中分類「${med?.name || ''}」を削除しますか？`);
-        if (!ok) return;
-        maj.mediums = maj.mediums.filter((m) => m.id !== target.dataset.id);
-        saveAppState();
-        renderMasterCategories();
-        showToast('中分類を削除しました');
+        await deleteCategoryNode('medium', btn.dataset.id);
       } else if (action === 'rename-minor') {
-        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
-        const med = maj?.mediums.find((m) => m.id === selectedMasterMediumId);
-        const min = med?.minors.find((n) => n.id === target.dataset.id);
-        if (!min) return;
-        const next = await showPrompt('小分類の名称変更', min.name);
-        const sanitizedNext = sanitizeText(next || '', 50);
-        if (sanitizedNext && sanitizedNext !== min.name) {
-          const ok = await showConfirm('小分類の名称変更', `小分類「${min.name}」を「${sanitizedNext}」に変更しますか？`);
-          if (!ok) return;
-          min.name = sanitizedNext;
-          saveAppState();
-          renderMasterCategories();
-          showToast(`小分類を「${sanitizedNext}」に変更しました`);
-        }
+        await renameCategoryNode('minor', btn.dataset.id);
       } else if (action === 'delete-minor') {
-        const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
-        const med = maj?.mediums.find((m) => m.id === selectedMasterMediumId);
-        if (!med || med.minors.length <= 1) {
-          showToast('小分類は最低1つ必要です', 'error');
-          return;
-        }
-        const min = med.minors.find((n) => n.id === target.dataset.id);
-        const ok = await showConfirm('小分類の削除', `小分類「${min?.name || ''}」を削除しますか？`);
-        if (!ok) return;
-        med.minors = med.minors.filter((n) => n.id !== target.dataset.id);
-        saveAppState();
-        renderMasterCategories();
-        showToast('小分類を削除しました');
+        await deleteCategoryNode('minor', btn.dataset.id);
       } else if (action === 'rename-store') {
-        const idx = Number(target.dataset.idx);
+        const idx = Number(btn.dataset.idx);
         const cur = appState.stores[idx];
         if (!cur) return;
         const next = await showPrompt('購入先名の変更', cur);
-        const sanitizedNext = sanitizeText(next || '', 80);
-        if (sanitizedNext && sanitizedNext !== cur) {
-          const ok = await showConfirm('購入先名の変更', `購入先「${cur}」を「${sanitizedNext}」に変更しますか？`);
+        if (next && next !== cur) {
+          const clean = sanitizeText(next, 60, cur);
+          const ok = await showConfirm('購入先の変更', `購入先「${cur}」を「${clean}」に変更しますか？`);
           if (!ok) return;
-          appState.stores[idx] = sanitizedNext;
+          appState.stores[idx] = clean;
           saveAppState();
           renderMasterStores();
-          showToast(`購入先を「${sanitizedNext}」に変更しました`);
+          showToast('購入先名を変更しました');
         }
       } else if (action === 'delete-store') {
-        const idx = Number(target.dataset.idx);
-        const cur = appState.stores[idx];
-        if (!cur) return;
-        const ok = await showConfirm('購入先の削除', `購入先「${cur}」を削除しますか？`);
+        const idx = Number(btn.dataset.idx);
+        const target = appState.stores[idx];
+        const ok = await showConfirm('購入先の削除', `購入先「${target || ''}」を削除しますか？`);
         if (!ok) return;
         appState.stores.splice(idx, 1);
         saveAppState();
         renderMasterStores();
-        showToast(`購入先「${cur}」を削除しました`);
+        showToast('購入先を削除しました');
       } else if (action === 'rename-payment') {
-        const idx = Number(target.dataset.idx);
+        const idx = Number(btn.dataset.idx);
         const cur = appState.payments[idx];
         if (!cur) return;
-        const next = await showPrompt('支払方法名の変更', cur);
-        const sanitizedNext = sanitizeText(next || '', 60);
-        if (sanitizedNext && sanitizedNext !== cur) {
-          const ok = await showConfirm('支払方法名の変更', `支払方法「${cur}」を「${sanitizedNext}」に変更しますか？`);
+        const next = await showPrompt('支払方法の変更', cur);
+        if (next && next !== cur) {
+          const clean = sanitizeText(next, 50, cur);
+          const ok = await showConfirm('支払方法の変更', `支払方法「${cur}」を「${clean}」に変更しますか？`);
           if (!ok) return;
-          appState.payments[idx] = sanitizedNext;
+          appState.payments[idx] = clean;
           saveAppState();
           renderMasterPayments();
-          showToast(`支払方法を「${sanitizedNext}」に変更しました`);
+          showToast('支払方法名を変更しました');
         }
       } else if (action === 'delete-payment') {
+        const idx = Number(btn.dataset.idx);
         if (appState.payments.length <= 1) {
-          showToast('支払方法は最低1つ必要です', 'error');
+          showToast('支払方法は最低1つ残す必要があります', 'error');
           return;
         }
-        const idx = Number(target.dataset.idx);
-        const cur = appState.payments[idx];
-        if (!cur) return;
-        const ok = await showConfirm('支払方法の削除', `支払方法「${cur}」を削除しますか？`);
+        const target = appState.payments[idx];
+        const ok = await showConfirm('支払方法の削除', `支払方法「${target || ''}」を削除しますか？`);
         if (!ok) return;
         appState.payments.splice(idx, 1);
         saveAppState();
         renderMasterPayments();
-        showToast(`支払方法「${cur}」を削除しました`);
+        showToast('支払方法を削除しました');
       }
     });
 
     function setupDragAndDrop() {
-      const dropZone = document.getElementById('drop-zone');
-      if (!dropZone) return;
+      const dropzone = document.getElementById('receipt-dropzone');
+      if (!dropzone) return;
       ['dragenter', 'dragover'].forEach((evt) => {
-        dropZone.addEventListener(evt, (e) => {
+        dropzone.addEventListener(evt, (e) => {
           e.preventDefault();
-          dropZone.classList.add('border-brand-500', 'bg-brand-50/40');
+          dropzone.classList.add('border-brand-500', 'bg-brand-50/40');
         });
       });
       ['dragleave', 'drop'].forEach((evt) => {
-        dropZone.addEventListener(evt, (e) => {
+        dropzone.addEventListener(evt, (e) => {
           e.preventDefault();
-          dropZone.classList.remove('border-brand-500', 'bg-brand-50/40');
+          dropzone.classList.remove('border-brand-500', 'bg-brand-50/40');
         });
       });
-      dropZone.addEventListener('drop', (e) => {
+      dropzone.addEventListener('drop', (e) => {
         const file = e.dataTransfer?.files?.[0];
         if (file && file.type.startsWith('image/')) {
           const reader = new FileReader();
@@ -3252,9 +3144,12 @@ ${categoryListText}`;
       });
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    // =========================================================================
+    // 9. 初期化起動
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('current-month-picker').value = currentMonth;
-      if (appState.categories[0]) {
+      if (appState.categories.length > 0) {
         expandedNodes.add(`maj:${appState.categories[0].id}`);
       }
       syncFormMasterOptions();
