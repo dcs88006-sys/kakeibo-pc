@@ -2141,7 +2141,7 @@
       input.type = input.type === 'password' ? 'text' : 'password';
     }
 
-    function saveGeminiApiKey() {
+    async function saveGeminiApiKey() {
       const input = document.getElementById('gemini-api-key-input');
       const val = (input?.value || '').trim();
       if (!val) {
@@ -2160,17 +2160,24 @@
         }
       }
 
+      const modelLabel = selectedModel === 'auto' ? '自動選択' : selectedModel;
+      const ok = await showConfirm('AI設定の保存', `Gemini APIキーと使用モデル（${modelLabel}）を保存しますか？`);
+      if (!ok) return;
+
       try {
         localStorage.setItem(GEMINI_KEY_STORAGE, val);
         localStorage.setItem(GEMINI_MODEL_STORAGE, selectedModel);
         updateGeminiKeyBadge();
-        showToast(`Gemini API設定を保存しました (${selectedModel === 'auto' ? '自動選択' : selectedModel})`);
+        showToast(`Gemini API設定を保存しました (${modelLabel})`);
       } catch (e) {
         showToast('API設定の保存に失敗しました', 'error');
       }
     }
 
-    function clearGeminiApiKey() {
+    async function clearGeminiApiKey() {
+      const ok = await showConfirm('AI設定の削除', '保存されているGemini APIキーおよびモデル設定を削除しますか？');
+      if (!ok) return;
+
       try {
         localStorage.removeItem(GEMINI_KEY_STORAGE);
         localStorage.removeItem(GEMINI_MODEL_STORAGE);
@@ -2779,39 +2786,16 @@ ${categoryListText}`;
         ? currentMajor.mediums
             .map((m) => {
               const active = m.id === selectedMasterMediumId;
-              return `
-                <div class="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer ${active ? 'bg-brand-50 text-brand-700 font-bold border border-brand-200' : 'hover:bg-slate-100 text-slate-700'}" data-action="select-master-medium" data-id="${escapeAttr(m.id)}">
-                  <span class="truncate flex-1">${escapeHtml(m.name)}</span>
-                  <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
-                    <button type="button" data-action="rename-medium" data-id="${escapeAttr(m.id)}" class="p-1 text-slate-400 hover:text-brand-600" title="名称変更"><i class="fa-solid fa-pen text-[10px]"></i></button>
-                    <button type="button" data-action="delete-medium" data-id="${escapeAttr(m.id)}" class="p-1 text-slate-400 hover:text-rose-600" title="削除"><i class="fa-solid fa-trash text-[10px]"></i></button>
-                  </div>
-                </div>
-              `;
-            })
-            .join('')
-        : '<div class="text-xs text-slate-400 p-2">大分類を選択してください</div>';
-
-      const minList = document.getElementById('master-minor-list');
-      minList.innerHTML = currentMedium
-        ? currentMedium.minors
-            .map((n) => `
-              <div class="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-100 text-slate-700">
-                <span class="truncate flex-1">${escapeHtml(n.name)}</span>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" data-action="rename-minor" data-id="${escapeAttr(n.id)}" class="p-1 text-slate-400 hover:text-brand-600" title="名称変更"><i class="fa-solid fa-pen text-[10px]"></i></button>
-                  <button type="button" data-action="delete-minor" data-id="${escapeAttr(n.id)}" class="p-1 text-slate-400 hover:text-rose-600" title="削除"><i class="fa-solid fa-trash text-[10px]"></i></button>
-                </div>
-              </div>
-            `)
-            .join('')
-        : '<div class="text-xs text-slate-400 p-2">中分類を選択してください</div>';
-    }
-
-    function addMajorCategory() {
+    async function addMajorCategory() {
       const input = document.getElementById('new-major-name');
       const name = sanitizeText(input.value, 50);
-      if (!name) return;
+      if (!name) {
+        showToast('大分類名を入力してください', 'error');
+        return;
+      }
+      const ok = await showConfirm('大分類の追加', `大分類「${name}」を追加しますか？`);
+      if (!ok) return;
+
       const newMaj = {
         id: uid('cat'),
         name,
@@ -2826,12 +2810,18 @@ ${categoryListText}`;
       showToast(`大分類「${name}」を追加しました`);
     }
 
-    function addMediumCategory() {
+    async function addMediumCategory() {
       const currentMajor = appState.categories.find((c) => c.id === selectedMasterMajorId);
       if (!currentMajor) return;
       const input = document.getElementById('new-medium-name');
       const name = sanitizeText(input.value, 50);
-      if (!name) return;
+      if (!name) {
+        showToast('中分類名を入力してください', 'error');
+        return;
+      }
+      const ok = await showConfirm('中分類の追加', `「${currentMajor.name}」に中分類「${name}」を追加しますか？`);
+      if (!ok) return;
+
       const newMed = {
         id: uid('med'),
         name,
@@ -2845,13 +2835,19 @@ ${categoryListText}`;
       showToast(`中分類「${name}」を追加しました`);
     }
 
-    function addMinorCategory() {
+    async function addMinorCategory() {
       const currentMajor = appState.categories.find((c) => c.id === selectedMasterMajorId);
       const currentMedium = currentMajor?.mediums.find((m) => m.id === selectedMasterMediumId);
       if (!currentMedium) return;
       const input = document.getElementById('new-minor-name');
       const name = sanitizeText(input.value, 50);
-      if (!name) return;
+      if (!name) {
+        showToast('小分類名を入力してください', 'error');
+        return;
+      }
+      const ok = await showConfirm('小分類の追加', `「${currentMedium.name}」に小分類「${name}」を追加しますか？`);
+      if (!ok) return;
+
       currentMedium.minors.push({ id: uid('min'), name });
       input.value = '';
       saveAppState();
@@ -2874,14 +2870,20 @@ ${categoryListText}`;
         .join('');
     }
 
-    function addStoreMaster() {
+    async function addStoreMaster() {
       const input = document.getElementById('new-store-name');
       const name = sanitizeText(input.value, 80);
-      if (!name) return;
+      if (!name) {
+        showToast('購入先（店舗名）を入力してください', 'error');
+        return;
+      }
       if (appState.stores.includes(name)) {
         showToast('すでに登録されています', 'error');
         return;
       }
+      const ok = await showConfirm('購入先の追加', `購入先「${name}」を追加しますか？`);
+      if (!ok) return;
+
       appState.stores.unshift(name);
       input.value = '';
       saveAppState();
@@ -2904,14 +2906,20 @@ ${categoryListText}`;
         .join('');
     }
 
-    function addPaymentMaster() {
+    async function addPaymentMaster() {
       const input = document.getElementById('new-payment-name');
       const name = sanitizeText(input.value, 60);
-      if (!name) return;
+      if (!name) {
+        showToast('支払方法名を入力してください', 'error');
+        return;
+      }
       if (appState.payments.includes(name)) {
         showToast('すでに登録されています', 'error');
         return;
       }
+      const ok = await showConfirm('支払方法の追加', `支払方法「${name}」を追加しますか？`);
+      if (!ok) return;
+
       appState.payments.push(name);
       input.value = '';
       saveAppState();
@@ -3087,30 +3095,40 @@ ${categoryListText}`;
         const maj = appState.categories.find((c) => c.id === target.dataset.id);
         if (!maj) return;
         const next = await showPrompt('大分類の名称変更', maj.name);
-        if (next) {
-          maj.name = sanitizeText(next, 50, maj.name);
+        const sanitizedNext = sanitizeText(next || '', 50);
+        if (sanitizedNext && sanitizedNext !== maj.name) {
+          const ok = await showConfirm('大分類の名称変更', `大分類「${maj.name}」を「${sanitizedNext}」に変更しますか？`);
+          if (!ok) return;
+          maj.name = sanitizedNext;
           saveAppState();
           renderMasterCategories();
+          showToast(`大分類を「${sanitizedNext}」に変更しました`);
         }
       } else if (action === 'delete-major') {
         if (appState.categories.length <= 1) {
           showToast('大分類は最低1つ必要です', 'error');
           return;
         }
-        const ok = await showConfirm('大分類の削除', 'この大分類を削除しますか？');
+        const maj = appState.categories.find((c) => c.id === target.dataset.id);
+        const ok = await showConfirm('大分類の削除', `大分類「${maj?.name || ''}」を削除しますか？`);
         if (!ok) return;
         appState.categories = appState.categories.filter((c) => c.id !== target.dataset.id);
         saveAppState();
         renderMasterCategories();
+        showToast('大分類を削除しました');
       } else if (action === 'rename-medium') {
         const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
         const med = maj?.mediums.find((m) => m.id === target.dataset.id);
         if (!med) return;
         const next = await showPrompt('中分類の名称変更', med.name);
-        if (next) {
-          med.name = sanitizeText(next, 50, med.name);
+        const sanitizedNext = sanitizeText(next || '', 50);
+        if (sanitizedNext && sanitizedNext !== med.name) {
+          const ok = await showConfirm('中分類の名称変更', `中分類「${med.name}」を「${sanitizedNext}」に変更しますか？`);
+          if (!ok) return;
+          med.name = sanitizedNext;
           saveAppState();
           renderMasterCategories();
+          showToast(`中分類を「${sanitizedNext}」に変更しました`);
         }
       } else if (action === 'delete-medium') {
         const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
@@ -3118,21 +3136,27 @@ ${categoryListText}`;
           showToast('中分類は最低1つ必要です', 'error');
           return;
         }
-        const ok = await showConfirm('中分類の削除', 'この中分類を削除しますか？');
+        const med = maj.mediums.find((m) => m.id === target.dataset.id);
+        const ok = await showConfirm('中分類の削除', `中分類「${med?.name || ''}」を削除しますか？`);
         if (!ok) return;
         maj.mediums = maj.mediums.filter((m) => m.id !== target.dataset.id);
         saveAppState();
         renderMasterCategories();
+        showToast('中分類を削除しました');
       } else if (action === 'rename-minor') {
         const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
         const med = maj?.mediums.find((m) => m.id === selectedMasterMediumId);
         const min = med?.minors.find((n) => n.id === target.dataset.id);
         if (!min) return;
         const next = await showPrompt('小分類の名称変更', min.name);
-        if (next) {
-          min.name = sanitizeText(next, 50, min.name);
+        const sanitizedNext = sanitizeText(next || '', 50);
+        if (sanitizedNext && sanitizedNext !== min.name) {
+          const ok = await showConfirm('小分類の名称変更', `小分類「${min.name}」を「${sanitizedNext}」に変更しますか？`);
+          if (!ok) return;
+          min.name = sanitizedNext;
           saveAppState();
           renderMasterCategories();
+          showToast(`小分類を「${sanitizedNext}」に変更しました`);
         }
       } else if (action === 'delete-minor') {
         const maj = appState.categories.find((c) => c.id === selectedMasterMajorId);
@@ -3141,33 +3165,50 @@ ${categoryListText}`;
           showToast('小分類は最低1つ必要です', 'error');
           return;
         }
+        const min = med.minors.find((n) => n.id === target.dataset.id);
+        const ok = await showConfirm('小分類の削除', `小分類「${min?.name || ''}」を削除しますか？`);
+        if (!ok) return;
         med.minors = med.minors.filter((n) => n.id !== target.dataset.id);
         saveAppState();
         renderMasterCategories();
+        showToast('小分類を削除しました');
       } else if (action === 'rename-store') {
         const idx = Number(target.dataset.idx);
         const cur = appState.stores[idx];
         if (!cur) return;
         const next = await showPrompt('購入先名の変更', cur);
-        if (next) {
-          appState.stores[idx] = sanitizeText(next, 80, cur);
+        const sanitizedNext = sanitizeText(next || '', 80);
+        if (sanitizedNext && sanitizedNext !== cur) {
+          const ok = await showConfirm('購入先名の変更', `購入先「${cur}」を「${sanitizedNext}」に変更しますか？`);
+          if (!ok) return;
+          appState.stores[idx] = sanitizedNext;
           saveAppState();
           renderMasterStores();
+          showToast(`購入先を「${sanitizedNext}」に変更しました`);
         }
       } else if (action === 'delete-store') {
         const idx = Number(target.dataset.idx);
+        const cur = appState.stores[idx];
+        if (!cur) return;
+        const ok = await showConfirm('購入先の削除', `購入先「${cur}」を削除しますか？`);
+        if (!ok) return;
         appState.stores.splice(idx, 1);
         saveAppState();
         renderMasterStores();
+        showToast(`購入先「${cur}」を削除しました`);
       } else if (action === 'rename-payment') {
         const idx = Number(target.dataset.idx);
         const cur = appState.payments[idx];
         if (!cur) return;
         const next = await showPrompt('支払方法名の変更', cur);
-        if (next) {
-          appState.payments[idx] = sanitizeText(next, 60, cur);
+        const sanitizedNext = sanitizeText(next || '', 60);
+        if (sanitizedNext && sanitizedNext !== cur) {
+          const ok = await showConfirm('支払方法名の変更', `支払方法「${cur}」を「${sanitizedNext}」に変更しますか？`);
+          if (!ok) return;
+          appState.payments[idx] = sanitizedNext;
           saveAppState();
           renderMasterPayments();
+          showToast(`支払方法を「${sanitizedNext}」に変更しました`);
         }
       } else if (action === 'delete-payment') {
         if (appState.payments.length <= 1) {
@@ -3175,9 +3216,14 @@ ${categoryListText}`;
           return;
         }
         const idx = Number(target.dataset.idx);
+        const cur = appState.payments[idx];
+        if (!cur) return;
+        const ok = await showConfirm('支払方法の削除', `支払方法「${cur}」を削除しますか？`);
+        if (!ok) return;
         appState.payments.splice(idx, 1);
         saveAppState();
         renderMasterPayments();
+        showToast(`支払方法「${cur}」を削除しました`);
       }
     });
 
