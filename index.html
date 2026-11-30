@@ -2361,7 +2361,6 @@ ${categoryListText}`;
       ctx.drawImage(imgElement, 0, 0, w, h);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
       return dataUrl.split(',')[1];
-    }
 
     function extractJsonObjectFromText(rawText) {
       const cleaned = String(rawText || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
