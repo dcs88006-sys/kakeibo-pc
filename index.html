@@ -2147,16 +2147,20 @@
       const customInput = document.getElementById('gemini-custom-model-input');
       let selectedModel = modelSelect ? modelSelect.value : DEFAULT_GEMINI_MODEL;
       if (selectedModel === 'custom') {
-        selectedModel = (customInput?.value || '').trim() || DEFAULT_GEMINI_MODEL;
+        selectedModel = (customInput?.value || '').trim();
+        if (!selectedModel) {
+          showToast('カスタムモデル名を入力してください', 'error');
+          return;
+        }
       }
 
       try {
         localStorage.setItem(GEMINI_KEY_STORAGE, val);
         localStorage.setItem(GEMINI_MODEL_STORAGE, selectedModel);
         updateGeminiKeyBadge();
-        showToast(`Gemini API設定（モデル: ${selectedModel}）を保存しました`);
+        showToast(`Gemini API設定を保存しました (${selectedModel === 'auto' ? '自動選択' : selectedModel})`);
       } catch (e) {
-        showToast('保存に失敗しました', 'error');
+        showToast('API設定の保存に失敗しました', 'error');
       }
     }
 
@@ -2166,48 +2170,77 @@
         localStorage.removeItem(GEMINI_MODEL_STORAGE);
         const input = document.getElementById('gemini-api-key-input');
         if (input) input.value = '';
-        loadGeminiKeyToInput();
+        const modelSelect = document.getElementById('gemini-model-select');
+        if (modelSelect) modelSelect.value = DEFAULT_GEMINI_MODEL;
+        onGeminiModelSelectChange();
         updateGeminiKeyBadge();
-        showToast('Gemini APIキーを削除しました', 'info');
+        showToast('Gemini API設定を削除しました', 'info');
       } catch (e) {
         console.error(e);
       }
     }
 
-    async function callGeminiWithFallback(apiKey, requestBody, onModelAttempt = null, timeoutMs = 20000) {
+    async function callGeminiWithFallback(apiKey, requestBody, onModelAttempt = null, timeoutMs = 45000) {
       const models = getModelsToTry();
       let lastErrorMsg = '';
+      const isFileProtocol = window.location.protocol === 'file:';
+
       for (const modelName of models) {
         if (onModelAttempt) onModelAttempt(modelName);
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const controller = new AbortController();
-        const timerId = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(requestBody),
-            signal: controller.signal
+
+        // 思考オフ設定付きと標準設定の2パターンで互換性を確保
+        const bodiesToTry = [];
+        if (requestBody.generationConfig) {
+          bodiesToTry.push({
+            ...requestBody,
+            generationConfig: {
+              ...requestBody.generationConfig,
+              thinkingConfig: { thinkingBudget: 0 }
+            }
           });
-          clearTimeout(timerId);
-          if (response.ok) {
-            const data = await response.json();
-            return { data, modelUsed: modelName };
-          }
-          const errJson = await response.json().catch(() => ({}));
-          const apiMsg = errJson?.error?.message || `HTTP ${response.status}`;
-          lastErrorMsg = `[${modelName}] HTTP ${response.status}: ${apiMsg}`;
-          if (response.status === 400 && apiMsg.toLowerCase().includes('api key not valid')) {
-            throw new Error(lastErrorMsg);
-          }
-        } catch (err) {
-          clearTimeout(timerId);
-          if (err.name === 'AbortError') {
-            lastErrorMsg = `[${modelName}] タイムアウト（${Math.round(timeoutMs / 1000)}秒以内）: ネットワーク制限またはサーバー応答遅延です`;
-          } else if (err.message && err.message.includes('API key not valid')) {
-            throw err;
-          } else {
-            lastErrorMsg = err.message || lastErrorMsg || 'ネットワーク接続エラー（file://制限やCORSの可能性があります）';
+        }
+        bodiesToTry.push(requestBody);
+
+        for (let attemptIdx = 0; attemptIdx < bodiesToTry.length; attemptIdx++) {
+          const currentBody = bodiesToTry[attemptIdx];
+          const controller = new AbortController();
+          const timerId = setTimeout(() => controller.abort(), timeoutMs);
+          try {
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(currentBody),
+              signal: controller.signal
+            });
+            clearTimeout(timerId);
+            if (response.ok) {
+              const data = await response.json();
+              return { data, modelUsed: modelName };
+            }
+            const errJson = await response.json().catch(() => ({}));
+            const apiMsg = errJson?.error?.message || `HTTP ${response.status}`;
+            lastErrorMsg = `[${modelName}] HTTP ${response.status}: ${apiMsg}`;
+
+            if (response.status === 400 && apiMsg.toLowerCase().includes('api key not valid')) {
+              throw new Error(lastErrorMsg);
+            }
+            if (attemptIdx === 0 && bodiesToTry.length > 1 && apiMsg.toLowerCase().includes('thinking')) {
+              continue;
+            }
+            break;
+          } catch (err) {
+            clearTimeout(timerId);
+            if (err.name === 'AbortError') {
+              lastErrorMsg = `[${modelName}] タイムアウト（${Math.round(timeoutMs / 1000)}秒経過）`;
+              break;
+            } else if (err.message && err.message.includes('API key not valid')) {
+              throw err;
+            } else {
+              const hint = isFileProtocol ? '（※HTMLをfile://で直接開いているためブラウザが通信を制限している可能性があります。ローカルサーバー経由でお試しください）' : '';
+              lastErrorMsg = `${err.message || '通信エラー'} ${hint}`.trim();
+              break;
+            }
           }
         }
       }
@@ -2273,7 +2306,7 @@
 
     async function imageElementToJpegBase64(imgElement) {
       const canvas = document.createElement('canvas');
-      const maxDim = 1150;
+      const maxDim = 960;
       let w = imgElement.naturalWidth || imgElement.width || 800;
       let h = imgElement.naturalHeight || imgElement.height || 1000;
       if (w > maxDim || h > maxDim) {
@@ -2285,8 +2318,18 @@
       canvas.height = h;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(imgElement, 0, 0, w, h);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
       return dataUrl.split(',')[1];
+    }
+
+    function extractJsonObjectFromText(rawText) {
+      const cleaned = String(rawText || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const firstBrace = cleaned.indexOf('{');
+      const lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+        return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+      }
+      return JSON.parse(cleaned);
     }
 
     function dataUrlToCompressedJpegBase64(dataUrl) {
@@ -2392,10 +2435,11 @@
         }
 
         const categoryListText = buildCategoryHierarchyPromptText();
-        const promptText = `日本の家計簿アシスタントとして、添付の複数枚の分割レシート画像から重複を除き統合して、購入日・店舗名・支払方法・全商品明細をJSONで抽出してください。
-各商品は以下の「majorId|mediumId|minorId:名称」一覧から最適なIDを選んでください。値引き行はマイナス整数（例:-50）とし、小計・合計・外税消費税合計・お釣りは除外してください。
+        const promptText = `添付の分割レシート画像から重複を除いて統合し、以下のJSON形式のみを出力してください（マークダウン不要）。
+{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
+ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
 
-【カテゴリー一覧】
+【分類ID一覧】
 ${categoryListText}`;
 
         const { data, modelUsed } = await callGeminiWithFallback(
@@ -2409,41 +2453,19 @@ ${categoryListText}`;
             }],
             generationConfig: {
               responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  date: { type: 'STRING', description: 'YYYY-MM-DD形式の購入日。不明な場合は空文字' },
-                  store: { type: 'STRING', description: '購入先店舗名' },
-                  payment: { type: 'STRING', description: '支払方法（現金、クレジットカード、PayPay、交通系IC等）。不明なら空文字' },
-                  items: {
-                    type: 'ARRAY',
-                    items: {
-                      type: 'OBJECT',
-                      properties: {
-                        name: { type: 'STRING', description: 'わかりやすい商品名' },
-                        price: { type: 'INTEGER', description: '税込または支払金額（整数・円、値引きはマイナス整数）' },
-                        majorId: { type: 'STRING' },
-                        mediumId: { type: 'STRING' },
-                        minorId: { type: 'STRING' }
-                      },
-                      required: ['name', 'price', 'majorId', 'mediumId', 'minorId']
-                    }
-                  }
-                },
-                required: ['date', 'store', 'payment', 'items']
-              }
+              temperature: 0.1
             }
           },
           (m) => {
-            statusText.textContent = `分割画像(${imagesToSend.length}枚)をAI解析中 (${m})...`;
+            statusText.textContent = `分割画像(${imagesToSend.length}枚)を高速AI解析中 (${m})...`;
             percentText.textContent = '75%';
             progressBar.style.width = '75%';
           },
-          60000
+          90000
         );
 
         const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const parsed = JSON.parse(rawJsonText);
+        const parsed = extractJsonObjectFromText(rawJsonText);
 
         percentText.textContent = '100%';
         progressBar.style.width = '100%';
@@ -2500,10 +2522,11 @@ ${categoryListText}`;
         const base64Data = await imageElementToJpegBase64(img);
         const categoryListText = buildCategoryHierarchyPromptText();
 
-        const promptText = `日本の家計簿アシスタントとして、添付レシート画像から購入日・店舗名・支払方法・商品明細をJSONで抽出してください。
-各商品は以下の「majorId|mediumId|minorId:名称」一覧から最適なIDを選んでください。値引き行はマイナス整数（例:-50）とし、小計・合計・外税消費税合計・お釣りは除外してください。
+        const promptText = `添付レシート画像から購入日・店舗名・支払方法・商品明細を抽出し、以下のJSON形式のみを出力してください（マークダウン不要）。
+{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
+ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
 
-【カテゴリー一覧】
+【分類ID一覧】
 ${categoryListText}`;
 
         const { data, modelUsed } = await callGeminiWithFallback(
@@ -2522,41 +2545,19 @@ ${categoryListText}`;
             }],
             generationConfig: {
               responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  date: { type: 'STRING', description: 'YYYY-MM-DD形式の購入日。不明な場合は空文字' },
-                  store: { type: 'STRING', description: '購入先店舗名' },
-                  payment: { type: 'STRING', description: '支払方法（現金、クレジットカード、PayPay、交通系IC等）。不明なら空文字' },
-                  items: {
-                    type: 'ARRAY',
-                    items: {
-                      type: 'OBJECT',
-                      properties: {
-                        name: { type: 'STRING', description: 'わかりやすい商品名' },
-                        price: { type: 'INTEGER', description: '税込または支払金額（整数・円、値引きはマイナス整数）' },
-                        majorId: { type: 'STRING' },
-                        mediumId: { type: 'STRING' },
-                        minorId: { type: 'STRING' }
-                      },
-                      required: ['name', 'price', 'majorId', 'mediumId', 'minorId']
-                    }
-                  }
-                },
-                required: ['date', 'store', 'payment', 'items']
-              }
+              temperature: 0.1
             }
           },
           (m) => {
-            statusText.textContent = `AI解析中 (${m})...`;
+            statusText.textContent = `高速AI解析中 (${m})...`;
             percentText.textContent = '70%';
             progressBar.style.width = '70%';
           },
-          60000
+          90000
         );
 
         const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const parsed = JSON.parse(rawJsonText);
+        const parsed = extractJsonObjectFromText(rawJsonText);
 
         percentText.textContent = '100%';
         progressBar.style.width = '100%';
