@@ -267,6 +267,14 @@
               <i class="fa-solid fa-list-ul text-brand-600"></i>
               <h2 class="text-base font-bold text-slate-900">購入履歴・明細一覧</h2>
               <span id="history-count-badge" class="text-xs bg-brand-50 text-brand-700 font-bold px-2.5 py-0.5 rounded-full">0件</span>
+              <div class="flex items-center gap-1 ml-1">
+                <button type="button" onclick="expandAllReceipts(true)" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium transition">
+                  全展開
+                </button>
+                <button type="button" onclick="expandAllReceipts(false)" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium transition">
+                  閉じる
+                </button>
+              </div>
             </div>
 
             <!-- 検索・絞り込み -->
@@ -999,6 +1007,7 @@
     let appState = loadAppState();
     let currentMonth = getTodayMonthStr();
     let expandedNodes = new Set();
+    let expandedReceipts = new Set();
     let categoryChartInstance = null;
 
     let selectedMasterMajorId = appState.categories[0]?.id || '';
@@ -1422,8 +1431,10 @@
       }
 
       listEl.innerHTML = filtered.map((rec) => {
-        const sum = (rec.items || []).reduce((acc, itm) => acc + (Number(itm.price) || 0), 0);
-        const itemsHtml = (rec.items || []).map((itm) => {
+        const items = rec.items || [];
+        const sum = items.reduce((acc, itm) => acc + (Number(itm.price) || 0), 0);
+        const isExpanded = expandedReceipts.has(rec.id);
+        const itemsHtml = items.map((itm) => {
           const names = findCategoryNames(itm.majorId, itm.mediumId, itm.minorId);
           const p = Number(itm.price) || 0;
           return `
@@ -1438,14 +1449,20 @@
 
         return `
           <div class="p-4 hover:bg-slate-50/70 transition">
-            <div class="flex items-start justify-between gap-3 mb-2">
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(rec.date)}</span>
-                  <span class="font-bold text-sm text-slate-900">${escapeHtml(rec.store)}</span>
-                  <span class="text-xs font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded">${escapeHtml(rec.payment)}</span>
+            <div class="flex items-start justify-between gap-3 ${isExpanded ? 'mb-2' : ''}">
+              <div class="flex items-start gap-2.5 min-w-0">
+                <button type="button" data-action="toggle-receipt-detail" data-id="${escapeAttr(rec.id)}" class="mt-0.5 w-6 h-6 rounded-lg border ${isExpanded ? 'bg-brand-600 border-brand-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:border-brand-500 hover:text-brand-600'} flex items-center justify-center font-bold text-sm leading-none shrink-0 transition" title="${isExpanded ? '明細を閉じる' : '明細を展開'}">
+                  ${isExpanded ? '-' : '+'}
+                </button>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(rec.date)}</span>
+                    <span class="font-bold text-sm text-slate-900">${escapeHtml(rec.store)}</span>
+                    <span class="text-xs font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded">${escapeHtml(rec.payment)}</span>
+                    <span class="text-[11px] text-slate-400">(${items.length}点)</span>
+                  </div>
+                  ${rec.memo ? `<p class="text-xs text-slate-400 mt-1">${escapeHtml(rec.memo)}</p>` : ''}
                 </div>
-                ${rec.memo ? `<p class="text-xs text-slate-400 mt-1">${escapeHtml(rec.memo)}</p>` : ''}
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <span class="text-base font-bold text-slate-900 mr-2">¥${sum.toLocaleString()}</span>
@@ -1457,11 +1474,22 @@
                 </button>
               </div>
             </div>
-            <div class="bg-slate-50 rounded-xl px-3.5 py-2 border border-slate-100 divide-y divide-slate-100">
+            ${isExpanded ? `
+            <div class="ml-8 bg-slate-50 rounded-xl px-3.5 py-2 border border-slate-100 divide-y divide-slate-100">
               ${itemsHtml}
-            </div>
+            </div>` : ''}
           </div>`;
       }).join('');
+    }
+
+    function expandAllReceipts(expand) {
+      expandedReceipts.clear();
+      if (expand) {
+        for (const rec of getMonthlyReceipts()) {
+          expandedReceipts.add(rec.id);
+        }
+      }
+      renderHistory();
     }
 
     // =========================================================================
@@ -3040,6 +3068,11 @@ ${categoryListText}`;
         if (expandedNodes.has(key)) expandedNodes.delete(key);
         else expandedNodes.add(key);
         refreshDashboard();
+      } else if (action === 'toggle-receipt-detail') {
+        const id = btn.dataset.id;
+        if (expandedReceipts.has(id)) expandedReceipts.delete(id);
+        else expandedReceipts.add(id);
+        renderHistory();
       } else if (action === 'edit-receipt') {
         startEditReceipt(btn.dataset.id);
       } else if (action === 'delete-receipt') {
