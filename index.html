@@ -623,16 +623,14 @@
 
             <div class="space-y-1.5">
               <label class="block text-xs font-bold text-slate-700">使用モデル（APIキーの契約ティアに合わせて選択）</label>
-              <select id="gemini-model-select" onchange="onGeminiModelSelectChange()" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-brand-500">
-                <option value="auto">自動選択（最新モデル・無料枠を自動判定して接続 / おすすめ）</option>
-                <option value="gemini-3.8-flash">gemini-3.8-flash（最新推奨・高速）</option>
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen（Gemini 4 軽量・高速）</option>
-                <option value="gemini-4-neon">gemini-4-neon（Gemini 4 バランス型）</option>
-                <option value="gemini-4-carbon">gemini-4-carbon（Gemini 4 高精度推論）</option>
-                <option value="gemini-3-flash-preview">gemini-3-flash-preview（Gemini 3 Flash）</option>
-                <option value="custom">カスタムモデル名を直接入力...</option>
-              </select>
-              <input type="text" id="gemini-custom-model-input" placeholder="例: gemini-3.8-flash" class="hidden w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:border-brand-500">
+        <select id="gemini-model-select" onchange="onGeminiModelSelectChange()" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+          <option value="auto">自動選択（Flash-Lite優先・無料枠節約 / おすすめ）</option>
+          <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite（最安・無料枠の上限が広い）</option>
+          <option value="gemini-3.5-flash">gemini-3.5-flash（高精度・複雑なレシート向け）</option>
+          <option value="custom">カスタムモデル名を直接入力...</option>
+        </select>
+
+        <input type="text" id="gemini-custom-model-input" placeholder="例: gemini-3.8-flash" class="hidden w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:border-brand-500">
             </div>
 
             <div id="ai-test-result-box" class="hidden rounded-xl p-3 text-xs"></div>
@@ -671,10 +669,8 @@
     const GEMINI_MODEL_STORAGE = 'smart_kakeibo_gemini_model_v1';
     const DEFAULT_GEMINI_MODEL = 'auto';
     const FALLBACK_MODELS = [
-      'gemini-3.8-flash',
-      'gemini-4-hydrogen',
-      'gemini-4-neon',
-      'gemini-3-flash-preview'
+      'gemini-3.1-flash-lite',
+      'gemini-3.5-flash'
     ];
     const MAX_STRING_LEN = 120;
     const MAX_MEMO_LEN = 500;
@@ -2077,77 +2073,87 @@
       }
     }
 
+    function isTestModeApiKey(key) {
+      return String(key || '').trim().toUpperCase() === 'TEST';
+    }
+
+    function createMockReceiptResponse() {
+      return {
+        date: getTodayDateStr(),
+        store: 'ライフ 駅前店（PCテスト解析）',
+        payment: 'PayPay',
+        items: [
+          { name: '国産若鶏もも肉 300g', price: 498, majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_meat_fish' },
+          { name: 'トマト 3個パック', price: 298, majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_veg' },
+          { name: '値引（トマト見切り）', price: -50, majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_veg' },
+          { name: 'ボックスティッシュ 5箱', price: 398, majorId: 'cat_daily', mediumId: 'med_consumables', minorId: 'min_paper' },
+          { name: '外税消費税（8%・10%合算）', price: 99, majorId: 'cat_food', mediumId: 'med_groceries', minorId: 'min_deli' }
+        ]
+      };
+    }
+
     async function callGeminiWithFallback(apiKey, requestBody, onModelAttempt = null, timeoutMs = 45000) {
+      if (isTestModeApiKey(apiKey)) {
+        if (onModelAttempt) onModelAttempt('TEST-MOCK');
+        await new Promise((r) => setTimeout(r, 400));
+        return {
+          data: {
+            candidates: [{
+              content: {
+                parts: [{ text: JSON.stringify(createMockReceiptResponse()) }]
+              }
+            }]
+          },
+          modelUsed: 'TESTモード(無料枠消費なし)'
+        };
+      }
+
       const models = getModelsToTry();
       let lastErrorMsg = '';
       const isFileProtocol = window.location.protocol === 'file:';
 
       for (const modelName of models) {
         if (onModelAttempt) onModelAttempt(modelName);
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const endpoint = 'https://googleapis.com' + encodeURIComponent(modelName) + ':generateContent?key=' + encodeURIComponent(apiKey);
 
-        const bodiesToTry = [];
-        const useHighAccuracy = Boolean(document.getElementById('gemini-high-accuracy-mode')?.checked);
-        if (requestBody.generationConfig) {
-          if (!useHighAccuracy) {
-            bodiesToTry.push({
-              ...requestBody,
-              generationConfig: {
-                ...requestBody.generationConfig,
-                thinkingConfig: { thinkingBudget: 0 }
-              }
-            });
-          } else {
-            bodiesToTry.push({
-              ...requestBody,
-              generationConfig: {
-                ...requestBody.generationConfig,
-                thinkingConfig: { thinkingBudget: 512 }
-              }
-            });
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), timeoutMs);
+
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody),
+            signal: controller.signal
+          });
+          clearTimeout(timerId);
+
+          if (response.ok) {
+            const data = await response.json();
+            return { data, modelUsed: modelName };
           }
-        }
-        bodiesToTry.push(requestBody);
 
-        for (let attemptIdx = 0; attemptIdx < bodiesToTry.length; attemptIdx++) {
-          const currentBody = bodiesToTry[attemptIdx];
-          const controller = new AbortController();
-          const timerId = setTimeout(() => controller.abort(), timeoutMs);
-          try {
-            const response = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(currentBody),
-              signal: controller.signal
-            });
-            clearTimeout(timerId);
-            if (response.ok) {
-              const data = await response.json();
-              return { data, modelUsed: modelName };
-            }
-            const errJson = await response.json().catch(() => ({}));
-            const apiMsg = errJson?.error?.message || `HTTP ${response.status}`;
-            lastErrorMsg = `[${modelName}] HTTP ${response.status}: ${apiMsg}`;
+          const errJson = await response.json().catch(() => ({}));
+          const apiMsg = errJson?.error?.message || `HTTP ${response.status}`;
 
-            if (response.status === 400 && apiMsg.toLowerCase().includes('api key not valid')) {
-              throw new Error(lastErrorMsg);
-            }
-            if (attemptIdx === 0 && bodiesToTry.length > 1 && apiMsg.toLowerCase().includes('thinking')) {
-              continue;
-            }
-            break;
-          } catch (err) {
-            clearTimeout(timerId);
-            if (err.name === 'AbortError') {
-              lastErrorMsg = `[${modelName}] タイムアウト（${Math.round(timeoutMs / 1000)}秒経過）`;
-              break;
-            } else if (err.message && err.message.includes('API key not valid')) {
-              throw err;
-            } else {
-              const hint = isFileProtocol ? '（※HTMLをfile://で直接開いているためブラウザが通信を制限している可能性があります）' : '';
-              lastErrorMsg = `${err.message || '通信エラー'} ${hint}`.trim();
-              break;
-            }
+          if (response.status === 429) {
+            lastErrorMsg = `[${modelName}] 無料枠の速度制限(429)に達しました。30秒〜1分ほど待ってから再試行してください。`;
+            continue;
+          }
+
+          lastErrorMsg = `[${modelName}] HTTP ${response.status}: ${apiMsg}`;
+          if (response.status === 400 && apiMsg.toLowerCase().includes('api key not valid')) {
+            throw new Error(lastErrorMsg);
+          }
+        } catch (err) {
+          clearTimeout(timerId);
+          if (err.name === 'AbortError') {
+            lastErrorMsg = `[${modelName}] タイムアウト（${Math.round(timeoutMs / 1000)}秒経過）`;
+          } else if (err.message && err.message.includes('API key not valid')) {
+            throw err;
+          } else {
+            const hint = isFileProtocol ? '（※HTMLをfile://で直接開いているためブラウザが通信を制限している可能性があります。Live Server等をお使いください）' : '';
+            lastErrorMsg = `[${modelName}] ${err.name || 'Error'}: ${err.message || 'Failed to fetch'} ${hint}`.trim();
           }
         }
       }
@@ -2213,7 +2219,7 @@
 
     async function imageElementToJpegBase64(imgElement) {
       const canvas = document.createElement('canvas');
-      const maxDim = 1500;
+      const maxDim = 1024;
       let w = imgElement.naturalWidth || imgElement.width || 800;
       let h = imgElement.naturalHeight || imgElement.height || 1000;
       if (w > maxDim || h > maxDim) {
@@ -2224,23 +2230,23 @@
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
-      ctx.filter = 'contrast(1.12) brightness(1.03)';
+      ctx.filter = 'grayscale(100%) contrast(1.2) brightness(1.05)';
       ctx.drawImage(imgElement, 0, 0, w, h);
       ctx.filter = 'none';
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
       return dataUrl.split(',')[1];
     }
 
     function buildReceiptAnalysisPrompt(categoryListText) {
-      return `添付レシート画像を注意深く読み取り、購入日・店舗名・支払方法・商品明細を抽出し、以下のJSON形式のみを出力してください（マークダウン装飾や説明文は一切不要）。
+      return `日本のレシート画像を解析し、購入日・店舗名・支払方法・商品明細を以下のJSON形式のみで出力してください（マークダウン不要）。
 {"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
 
-【高精度読み取り・検算ルール】
-1. レシートに印字された商品名・単価・数量・値引きを1行ずつ正確に読み取ってください（数字の「0/6/8/9」や「1/7」の誤読に注意）。
-2. 数量×単価（例：「2個 @150」なら 300）で計算し、値引き・割引・クーポン・ポイント利用は必ずマイナス整数（例: -50, -100）として出力してください。
-3. 外税レシートで各商品が税抜表示の場合は、消費税（8%または10%）を加味した実支払額になるよう調整するか、外税行を別明細として含めて、レシートの支払合計金額と明細の合計が大きくズレないように検算してください。
-4. 小計・合計・お預り・お釣り・会員番号・レシートNo.・税率ごとの対象額まとめ行は商品明細から除外してください。
-5. majorId / mediumId / minorId は必ず以下の【分類ID一覧】から最も適切なIDを選んでください。
+【厳守ルール（日本のレシート仕様）】
+1. 明細の1行ずつを正確に抽出し、複数購入（例: 2個 @150）は合計金額（300）を price に入れ、商品名に数量を付記してください（例: "商品名 (2個)"）。
+2. 単品値引き・割引・クーポン・ポイント利用は必ずマイナス整数（例: -50）で出力してください。
+3. 【外税レシートの自動検算】商品が税抜価格で印字されており、下部に「外税8%」「外税10%」「消費税等」が別建てで記載されている場合は、最終支払合計と一致するように「外税消費税（8%・10%）」という明細行を1行追加してください（内税レシートの場合は税額行を追加しないでください）。
+4. 小計・合計・お預り・お釣り・会員番号・インボイス登録番号は明細から除外してください。
+5. majorId / mediumId / minorId は必ず下記【分類ID一覧】から最も適切なIDを選んでください。
 
 【分類ID一覧】
 ${categoryListText}`;
@@ -2416,7 +2422,7 @@ ${categoryListText}`;
       }
 
       const img = document.getElementById('receipt-preview-img');
-      if (!img.src) {
+      if (!img.src && !isTestModeApiKey(apiKey)) {
         showToast('先にレシート画像を撮影または選択してください', 'error');
         return;
       }
@@ -2439,7 +2445,7 @@ ${categoryListText}`;
       progressBar.style.width = '35%';
 
       try {
-        const base64Data = await imageElementToJpegBase64(img);
+        const base64Data = isTestModeApiKey(apiKey) ? '' : await imageElementToJpegBase64(img);
         const categoryListText = buildCategoryHierarchyPromptText();
         const promptText = buildReceiptAnalysisPrompt(categoryListText);
 
