@@ -2114,8 +2114,7 @@
 
       for (const modelName of models) {
         if (onModelAttempt) onModelAttempt(modelName);
-        const endpoint = 'https://googleapis.com' + encodeURIComponent(modelName) + ':generateContent?key=' + encodeURIComponent(apiKey);
-
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const controller = new AbortController();
         const timerId = setTimeout(() => controller.abort(), timeoutMs);
 
