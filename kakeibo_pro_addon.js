@@ -156,7 +156,7 @@
         <option value="custom">カスタムモデル名を直接入力...</option>`;
     }
 
-    // Excel出力ボタンをデータメニューに追加
+    // Excel出力ボタンをデータメニュー、または既存の「CSV出力」ボタンの隣に追加
     const dataMenu = document.getElementById('data-menu-dropdown');
     if (dataMenu && !document.getElementById('btn-export-excel')) {
       const btn = document.createElement('button');
@@ -166,6 +166,18 @@
       btn.innerHTML = '<i class="fa-solid fa-file-excel w-4"></i> Excel形式で出力 (.xlsx)';
       btn.onclick = () => { exportExcel(); if (typeof closeDataMenu === 'function') closeDataMenu(); };
       dataMenu.prepend(btn);
+    }
+
+    // パソコン版など、ヘッダーにCSV出力ボタンが直接並んでいる場合の自動追加
+    const csvBtn = document.querySelector('button[onclick*="exportCSV"]');
+    if (csvBtn && !dataMenu && !document.getElementById('btn-export-excel-pc')) {
+      const pcBtn = document.createElement('button');
+      pcBtn.id = 'btn-export-excel-pc';
+      pcBtn.type = 'button';
+      pcBtn.className = csvBtn.className;
+      pcBtn.innerHTML = '<i class="fa-solid fa-file-excel text-emerald-600 mr-1"></i> Excel出力 (.xlsx)';
+      pcBtn.onclick = () => exportExcel();
+      csvBtn.parentNode.insertBefore(pcBtn, csvBtn);
     }
 
     // 集計画面にリアルタイム口座残高ウィジェットを注入
@@ -203,3 +215,6 @@
       const toolsBox = document.createElement('div');
       toolsBox.id = 'pro-finance-tools';
       toolsBox.className = 'space-y-4 mb-4';
+    }
+  }
+})();
