@@ -648,8 +648,8 @@
     }
   };
 
-  // クラウドへ最新データを送信（file://環境でも100%ブロックされない画像ビーコン方式）
-    window.pushToGasCloud = async function (notify = false) {
+  // クラウドへ最新データを1回で確実に送信（隠しiframe＋HTMLフォームPOST方式）
+  window.pushToGasCloud = async function (notify = false) {
     const url = (localStorage.getItem(GAS_URL_STORAGE) || '').trim();
     if (!url || !url.startsWith('https://')) {
       if (notify) showToast('先にクラウド同期URLを設定してください', 'error');
@@ -657,28 +657,37 @@
     }
     try {
       if (notify) showToast('クラウドへデータを送信中...', 'info');
-      const jsonStr = JSON.stringify(appState);
-      const chunkSize = 300;
-      const chunks = new Array();
-      for (let i = 0; i < jsonStr.length; i += chunkSize) {
-        chunks.push(jsonStr.slice(i, i + chunkSize));
+
+      // 画面遷移を防ぐための隠しiframeを作成
+      let iframe = document.getElementById('gas-hidden-iframe');
+      if (!iframe) {
+        iframe = document.createElement('iframe');
+        iframe.id = 'gas-hidden-iframe';
+        iframe.name = 'gas-hidden-iframe';
+        iframe.style.display = 'none';
+        document.body.appendChild(iframe);
       }
 
-      const sendBeacon = (targetUrl) => new Promise((resolve) => {
-        const img = new Image();
-        img.onload = resolve;
-        img.onerror = resolve;
-        img.src = targetUrl + '&_t=' + Date.now();
-        setTimeout(resolve, 1500);
-      });
+      // 隠しフォームから payload としてJSON文字列をPOST送信
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = url;
+      form.target = 'gas-hidden-iframe';
+      form.style.display = 'none';
 
-      const sep = url.includes('?') ? '&' : '?';
-      for (let idx = 0; idx < chunks.length; idx++) {
-        await sendBeacon(`${url}${sep}action=append&idx=${idx}&chunk=${encodeURIComponent(chunks[idx])}`);
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'payload';
+      input.value = JSON.stringify(appState);
+
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
+      setTimeout(() => form.remove(), 2000);
+
+      if (notify) {
+        setTimeout(() => showToast('クラウドへの保存が完了しました！スプレッドシートを確認してください'), 1200);
       }
-      await sendBeacon(`${url}${sep}action=commit&total=${chunks.length}`);
-
-      if (notify) showToast('クラウドへの保存が完了しました！スプレッドシートを確認してください');
     } catch (e) {
       if (notify) showToast('クラウド送信エラー: ' + (e.message || '通信失敗'), 'error');
     }
