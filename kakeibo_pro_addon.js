@@ -630,4 +630,78 @@
   // DOMの読み込み状態に応じて確実に初期化を実行
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initProAddon);
   else initProAddon();
+  // ==========================================================================
+  // 12. Googleスプレッドシート（GAS）クラウド自動同期機能
+  // ==========================================================================
+  const GAS_URL_STORAGE = 'smart_kakeibo_gas_sync_url_v1';
+
+  // GASウェブアプリURLの設定ダイアログ
+  window.configureGasSyncUrl = async function () {
+    const cur = localStorage.getItem(GAS_URL_STORAGE) || '';
+    const url = await showPrompt('Google Apps Script ウェブアプリURL (https://google.com)', cur);
+    if (url === null) return;
+    localStorage.setItem(GAS_URL_STORAGE, url.trim());
+    if (url.trim()) {
+      showToast('同期URLを保存しました。最新データを取得します...', 'info');
+      await pullFromGasCloud(true);
+    } else {
+      showToast('クラウド同期を解除しました', 'info');
+    }
+  };
+
+  // クラウドへ最新データを自動送信（保存時に自動実行）
+  window.pushToGasCloud = async function () {
+    const url = (localStorage.getItem(GAS_URL_STORAGE) || '').trim();
+    if (!url || !url.startsWith('https://')) return;
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ data: appState })
+      });
+    } catch (e) {
+      console.warn('GAS Push Error:', e);
+    }
+  };
+
+  // クラウドから最新データを自動取得（アプリ起動時・手動同期時に実行）
+  window.pullFromGasCloud = async function (notify = false) {
+    const url = (localStorage.getItem(GAS_URL_STORAGE) || '').trim();
+    if (!url || !url.startsWith('https://')) return;
+    try {
+      const res = await fetch(url);
+      const json = await res.json();
+      if (json && json.status === 'ok' && json.data && typeof json.data === 'object') {
+        appState = typeof sanitizeAppState === 'function' ? sanitizeAppState(json.data) : json.data;
+        ensureExtendedState();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        if (typeof syncFormMasterOptions === 'function') syncFormMasterOptions();
+        refreshDashboard();
+        if (notify) showToast('クラウドから最新データを同期しました');
+      }
+    } catch (e) {
+      if (notify) showToast('クラウド同期エラー: URLを確認してください', 'error');
+    }
+  };
+
+  // 「データ」メニューに同期設定・手動同期ボタンを追加し、保存・起動フックと連動
+  const origSaveForGas = window.saveAppState;
+  window.saveAppState = function () {
+    if (typeof origSaveForGas === 'function') origSaveForGas();
+    pushToGasCloud();
+  };
+
+  const dataMenuForGas = document.getElementById('data-menu-dropdown');
+  if (dataMenuForGas && !document.getElementById('btn-gas-sync')) {
+    const syncBtn = document.createElement('button');
+    syncBtn.id = 'btn-gas-sync';
+    syncBtn.type = 'button';
+    syncBtn.className = 'w-full text-left px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-slate-50 flex items-center gap-2';
+    syncBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up w-4"></i> クラウド同期URL設定';
+    syncBtn.onclick = () => { configureGasSyncUrl(); if (typeof closeDataMenu === 'function') closeDataMenu(); };
+    dataMenuForGas.prepend(syncBtn);
+  }
+
+  // 起動時にクラウドから自動取得
+  pullFromGasCloud(false);
 })();
