@@ -26,9 +26,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <!-- Tesseract.js (画像レシートOCR用) -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<!-- 外部JS読み込み -->
-<script src="https://jsdelivr.net"></script>
-<script src="kakeibo_pro_addon.js"></script>
 
   <script>
     tailwind.config = {
@@ -70,6 +67,9 @@
     }
   </style>
 </head>
+
+<!-- 外部JS読み込み -->
+<script src="https://cloudflare.com"></script>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-brand-100 selection:text-brand-700">
 
@@ -146,6 +146,7 @@
             <i class="fa-solid fa-chevron-down text-xs text-slate-400"></i>
           </button>
           <div id="data-menu-dropdown" class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 hidden z-40">
+            <button type="button" onclick="exportExcel(); closeDataMenu();" class="w-full text-left px-4 py-2.5 text-sm text-state-700 hover:bg-slate-50 flex items-center gap-2.5"><i class="fa-solid fa-file-excel w-4"></i> Excel形式で出力 (.xls)</button>
             <button type="button" onclick="exportCSV(); closeDataMenu();" class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
               <i class="fa-solid fa-file-csv text-emerald-600 w-4"></i> CSV形式で出力 (Excel用)
             </button>
@@ -2119,6 +2120,7 @@
       for (const modelName of models) {
         if (onModelAttempt) onModelAttempt(modelName);
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
         const controller = new AbortController();
         const timerId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -2365,11 +2367,11 @@ ${categoryListText}`;
 
         const categoryListText = buildCategoryHierarchyPromptText();
         const promptText = `添付の分割レシート画像から重複を除いて統合し、以下のJSON形式のみを出力してください（マークダウン不要）。
-{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
-ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
+          {"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
+          ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
 
-【分類ID一覧】
-${categoryListText}`;
+      【分類ID一覧】
+      ${categoryListText}`;
 
         const { data, modelUsed } = await callGeminiWithFallback(
           apiKey,
@@ -3201,5 +3203,6 @@ ${categoryListText}`;
       updateGeminiKeyBadge();
     });
   </script>
+  <script src="kakeibo_pro_addon.js"></script>
 </body>
 </html>
