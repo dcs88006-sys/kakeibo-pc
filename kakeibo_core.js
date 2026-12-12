@@ -905,6 +905,56 @@ async function deleteReceipt(receiptId) {
 let activeCameraStream = null;
 let queuedReceiptDataUrls = [];
 
+async function startReceiptCamera(facingMode = 'environment') {
+  const box = document.getElementById('camera-capture-box');
+  const video = document.getElementById('camera-video');
+  const switchBtn = document.getElementById('switch-camera-btn');
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast('カメラを起動できない環境です（HTTPSまたはlocalhostで開いてください）。画像ファイル選択をご利用ください', 'error');
+    return;
+  }
+
+  stopReceiptCamera(false);
+  if (box) box.classList.remove('hidden');
+
+  try {
+    try {
+      activeCameraStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        },
+        audio: false
+      });
+    } catch (firstErr) {
+      activeCameraStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
+    }
+
+    if (video) {
+      video.srcObject = activeCameraStream;
+      await video.play();
+    }
+
+    if (switchBtn) {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+        switchBtn.classList.toggle('hidden', videoInputs.length < 2);
+      } catch (e) {
+        switchBtn.classList.add('hidden');
+      }
+    }
+  } catch (err) {
+    if (box) box.classList.add('hidden');
+    showToast(`カメラを起動できませんでした (${err.name || '許可エラー'})。画像選択をご利用ください`, 'error');
+  }
+}
+
 function stopReceiptCamera(hideBox = true) {
   if (activeCameraStream) {
     activeCameraStream.getTracks().forEach((t) => t.stop());
@@ -932,12 +982,7 @@ function captureReceiptPhoto() {
   const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
   stopReceiptCamera(true);
   setReceiptPreviewImage(dataUrl);
-
-  if (getSavedGeminiApiKey()) {
-    runGeminiReceiptAnalysis();
-  } else {
-    runReceiptOCR();
-  }
+  showToast('レシートを撮影しました。「AI高精度解析」ボタンから解析できます', 'info');
 }
 
 function setReceiptPreviewImage(dataUrl) {
@@ -1408,15 +1453,17 @@ async function imageElementToJpegBase64(imgElement) {
 }
 
 function buildReceiptAnalysisPrompt(categoryListText) {
-  return `添付レシート画像を注意深く読み取り、購入日・店舗名・支払方法・商品明細を抽出し、以下のJSON形式のみを出力してください（マークダウン装飾や説明文は一切不要）。
-{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
+  return `添付レシート画像を注意深く読み取り、購入日・店舗名・支払方法・レシートの最終支払合計金額・商品明細を抽出し、以下のJSON形式のみを出力してください（マークダウン装飾や説明文は一切不要）。
+{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","receiptTotal":最終支払合計の整数,"items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
 
-【高精度読み取り・検算ルール】
+【高精度読み取り・外税・検算ルール】
 1. レシートに印字された商品名・単価・数量・値引きを1行ずつ正確に読み取ってください（数字の「0/6/8/9」や「1/7」の誤読に注意）。
 2. 数量×単価（例：「2個 @150」なら 300）で計算し、値引き・割引・クーポン・ポイント利用は必ずマイナス整数（例: -50, -100）として出力してください。
-3. 外税レシートで各商品が税抜表示の場合は、消費税（8%または10%）を加味した実支払額になるよう調整するか、外税行を別明細として含めて、レシートの支払合計金額と明細の合計が大きくズレないように検算してください。
-4. 小計・合計・お預り・お釣り・会員番号・レシートNo.・税率ごとの対象額まとめ行は商品明細から除外してください。
-5. majorId / mediumId / minorId は必ず以下の【分類ID一覧】から最も適切なIDを選んでください。
+3. 【重要・外税対応】外税方式のレシート（各商品が税抜価格で記載され、下部に「外税」「消費税」「8%対象 税○○円」「10%対象 税○○円」等があるレシート）の場合は、各商品は税抜価格のまま抽出し、必ず「消費税（外税8%）」「消費税（外税10%）」または「消費税（外税）」という独立した明細行を追加してください（その際の分類IDは最も購入金額が多い商品の分類ID、または日用品・食料品のIDを選択）。
+4. 内税方式（各商品が税込価格で、下部に「(内消費税等 ○○円)」と括弧書きされているだけの場合）は、重複計上になるため消費税行は追加しないでください。
+5. 最終的に items の price の合計が、レシートに印字された最終支払合計金額（receiptTotal）と1円単位で完全に一致するように検算してから出力してください。
+6. 小計・合計・お預り・お釣り・会員番号・レシートNo.・税対象額（税抜小計）の行は商品明細から除外してください。
+7. majorId / mediumId / minorId は必ず以下の【分類ID一覧】から最も適切なIDを選んでください。
 
 【分類ID一覧】
 ${categoryListText}`;
@@ -1460,26 +1507,45 @@ function applyParsedReceiptJsonToForm(parsed, modelUsed) {
     if (matchedPay) document.getElementById('form-payment').value = matchedPay;
   }
 
-  const items = Array.isArray(parsed.items) ? parsed.items : [];
-  if (items.length === 0) throw new Error('商品明細を抽出できませんでした');
+  const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+  if (rawItems.length === 0) throw new Error('商品明細を抽出できませんでした');
 
-  const container = document.getElementById('item-rows-container');
-  container.innerHTML = '';
-  for (const itm of items) {
-    addItemRow({
-      name: sanitizeText(itm.name, 100, '商品'),
-      price: sanitizeSignedInt(itm.price, 0),
-      majorId: itm.majorId,
-      mediumId: itm.mediumId,
-      minorId: itm.minorId
+  const normalizedItems = rawItems.map((itm) => ({
+    name: sanitizeText(itm.name, 100, '商品'),
+    price: sanitizeSignedInt(itm.price, 0),
+    majorId: itm.majorId,
+    mediumId: itm.mediumId,
+    minorId: itm.minorId
+  }));
+
+  // レシート支払合計(receiptTotal)と明細合計の差額（外税の取りこぼし等）を自動検算・補完
+  const receiptTotal = sanitizeSignedInt(parsed.receiptTotal, 0);
+  const itemsSum = normalizedItems.reduce((acc, i) => acc + i.price, 0);
+  const diff = receiptTotal - itemsSum;
+  const hasTaxLine = normalizedItems.some((i) => /外税|消費税/.test(i.name));
+
+  if (receiptTotal > 0 && diff > 0 && diff <= Math.ceil(receiptTotal * 0.15) && !hasTaxLine) {
+    const topItem = [...normalizedItems].sort((a, b) => b.price - a.price)[0] || normalizedItems[0];
+    normalizedItems.push({
+      name: '消費税（外税自動補完）',
+      price: diff,
+      majorId: topItem?.majorId || appState.categories[0]?.id || '',
+      mediumId: topItem?.mediumId || '',
+      minorId: topItem?.minorId || ''
     });
   }
 
-  document.getElementById('receipt-raw-text').value = items
+  const container = document.getElementById('item-rows-container');
+  container.innerHTML = '';
+  for (const itm of normalizedItems) {
+    addItemRow(itm);
+  }
+
+  document.getElementById('receipt-raw-text').value = normalizedItems
     .map((i) => `${i.name} ¥${Number(i.price).toLocaleString()}`)
     .join('\n');
 
-  showToast(`AIが${items.length}点の明細と分類を自動抽出しました (${modelUsed})`);
+  showToast(`AIが${normalizedItems.length}点の明細と分類を自動抽出しました (${modelUsed})`);
 }
 
 function openAiSettingsViewOrModal() {
@@ -1540,8 +1606,11 @@ async function analyzeQueuedReceiptsWithGemini() {
 
     const categoryListText = buildCategoryHierarchyPromptText();
     const promptText = `添付の分割レシート画像から重複を除いて統合し、以下のJSON形式のみを出力してください（マークダウン不要）。
-{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
-ルール: 値引きはマイナス整数(例:-50)。小計・合計・外税合計・お釣りは除外。IDは下記一覧から選択。
+{"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","receiptTotal":最終支払合計の整数,"items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
+ルール:
+1. 値引きはマイナス整数(例:-50)。
+2. 外税方式のレシートで各商品が税抜表示の場合は、必ず「消費税（外税8%）」「消費税（外税10%）」または「消費税（外税）」を独立した明細行として追加し、itemsの合計がレシートの最終支払合計(receiptTotal)と一致するようにしてください（内税の括弧書きは追加不要）。
+3. 小計・合計・お釣り・税対象額まとめ行は除外。IDは下記一覧から選択。
 
 【分類ID一覧】
 ${categoryListText}`;
