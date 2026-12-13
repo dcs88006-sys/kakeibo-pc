@@ -387,8 +387,8 @@
                     <span>カメラでレシート撮影</span>
                   </button>
                   <div id="receipt-dropzone" onclick="document.getElementById('receipt-image-input').click()" class="border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-xl py-2.5 px-3 text-center cursor-pointer transition bg-white flex flex-col items-center justify-center">
-                    <input type="file" id="receipt-image-input" accept="image/*" class="hidden" onchange="handleReceiptImageUpload(event)">
-                    <p class="text-xs font-bold text-slate-700"><i class="fa-regular fa-image text-brand-600 mr-1"></i>画像ファイル選択</p>
+                    <input type="file" id="receipt-image-input" accept="image/*" multiple class="hidden" onchange="handleReceiptImageUpload(event)">
+                    <p class="text-xs font-bold text-slate-700"><i class="fa-regular fa-image text-brand-600 mr-1"></i>画像ファイル選択（複数可）</p>
                     <p class="text-[10px] text-slate-400">ドラッグ＆ドロップも可</p>
                   </div>
                 </div>
@@ -404,7 +404,7 @@
                   <div class="p-2.5 bg-slate-800 flex items-center justify-end gap-2">
                     <button type="button" onclick="stopReceiptCamera()" class="px-3 py-1.5 rounded-lg bg-slate-700 text-slate-200 text-xs font-bold">閉じる</button>
                     <button type="button" onclick="captureReceiptPhoto()" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center gap-1.5">
-                      <i class="fa-solid fa-camera"></i><span>撮影して解析</span>
+                      <i class="fa-solid fa-camera"></i><span>撮影する</span>
                     </button>
                   </div>
                 </div>
@@ -417,46 +417,47 @@
                       <i class="fa-solid fa-xmark"></i>
                     </button>
                   </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="saveCurrentPreviewToQueue(false)" class="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition">
+                      <i class="fa-solid fa-bookmark"></i>
+                      <span>このレシートを一度保存</span>
+                    </button>
+                    <button type="button" onclick="addCurrentPreviewToQueueAndCamera()" class="py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition">
+                      <i class="fa-solid fa-camera"></i>
+                      <span>保存して次を撮影</span>
+                    </button>
+                  </div>
                   <div class="flex items-center justify-between text-[11px] text-slate-600 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
                     <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
                       <input type="checkbox" id="ocr-enhance-contrast" checked class="rounded text-brand-600 focus:ring-brand-500">
                       <span>文字くっきり補正（標準OCR用）</span>
                     </label>
-                    <span class="text-slate-400">Gemini AIは高精度解析</span>
-                  </div>
-                  <!-- 長いレシート用：複数枚（上半分・下半分など）ストック -->
-                  <div class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2.5 space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="text-[11px] font-bold text-indigo-950">
-                        <i class="fa-solid fa-layer-group mr-1 text-indigo-600"></i>
-                        分割ストック: <span id="queued-receipt-count">0</span>枚
-                      </span>
-                      <div class="flex items-center gap-1.5">
-                        <button type="button" onclick="addCurrentPreviewToQueueAndCamera()" class="px-2.5 py-1 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 rounded-lg text-[10px] font-bold transition">
-                          <i class="fa-solid fa-plus mr-0.5"></i>保存して次を撮る
-                        </button>
-                        <button type="button" id="clear-receipt-queue-btn" onclick="clearReceiptQueue()" class="hidden px-2 py-1 bg-white text-rose-600 border border-rose-200 rounded-lg text-[10px] font-bold">
-                          クリア
-                        </button>
-                      </div>
-                    </div>
-                    <div id="queued-receipt-thumbnails" class="hidden flex items-center gap-1.5 overflow-x-auto py-0.5"></div>
-                    <button type="button" id="analyze-queued-receipts-btn" onclick="analyzeQueuedReceiptsWithGemini()" class="hidden w-full py-2 px-3 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
-                      <i class="fa-solid fa-wand-magic-sparkles"></i>
-                      <span>ストックした全画像（<span id="queued-analyze-count">0</span>枚）をまとめてAI解析</span>
+                    <button type="button" id="run-ocr-btn" onclick="runReceiptOCR()" class="text-slate-600 hover:text-brand-600 font-bold underline">
+                      標準OCR(1枚)
                     </button>
                   </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button type="button" id="run-ai-ocr-btn" onclick="runGeminiReceiptAnalysis()" class="py-2 px-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs">
-                      <i class="fa-solid fa-wand-magic-sparkles"></i>
-                      <span>AI高精度解析 (Gemini)</span>
-                    </button>
-                    <button type="button" id="run-ocr-btn" onclick="runReceiptOCR()" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5">
-                      <i class="fa-solid fa-font"></i>
-                      <span>標準OCR (オフライン)</span>
+                </div>
+
+                <!-- 保存済みレシート一覧 ＆ 一括AI解析パネル -->
+                <div id="receipt-queue-panel" class="bg-indigo-50/90 border border-indigo-200 rounded-xl p-3 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-indigo-950">
+                      <i class="fa-solid fa-layer-group mr-1 text-indigo-600"></i>
+                      保存済みレシート: <span id="queued-receipt-count" class="text-brand-700">0</span>枚
+                    </span>
+                    <button type="button" id="clear-receipt-queue-btn" onclick="clearReceiptQueue()" class="hidden px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-[11px] font-bold">
+                      すべて削除
                     </button>
                   </div>
-                  <div class="flex items-center justify-between text-[11px] text-slate-500 px-1">
+                  <p class="text-[11px] text-slate-600 leading-snug">
+                    レシートを撮影または選択して「一度保存」で追加し、すべてのレシートを保存した後に下のボタンで一括AI解析します。
+                  </p>
+                  <div id="queued-receipt-thumbnails" class="hidden flex items-center gap-2 overflow-x-auto py-1"></div>
+                  <button type="button" id="analyze-queued-receipts-btn" onclick="analyzeQueuedReceiptsWithGemini()" class="hidden w-full py-2.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>保存したレシート（<span id="queued-analyze-count">0</span>枚）をすべてAI解析</span>
+                  </button>
+                  <div class="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
                     <span id="gemini-key-status-badge">Gemini APIキー: 未設定</span>
                     <div class="flex items-center gap-2.5">
                       <label class="inline-flex items-center gap-1 cursor-pointer select-none text-slate-700 font-medium">
@@ -868,6 +869,9 @@
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <span class="text-base font-bold text-slate-900 mr-2">¥${sum.toLocaleString()}</span>
+                <button type="button" data-action="copy-receipt" data-id="${escapeAttr(rec.id)}" class="px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition" title="この内容をコピーして新規作成">
+                  コピー
+                </button>
                 <button type="button" data-action="edit-receipt" data-id="${escapeAttr(rec.id)}" class="px-2.5 py-1 text-xs font-bold text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition">
                   編集
                 </button>
@@ -916,35 +920,6 @@
         stopReceiptCamera(true);
         txtBtn.className = 'text-xs px-2.5 py-1 rounded-lg bg-brand-600 text-white font-medium';
         imgBtn.className = 'text-xs px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 font-medium';
-      }
-    }
-
-    async function startReceiptCamera() {
-      const box = document.getElementById('camera-capture-box');
-      const video = document.getElementById('camera-video');
-
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showToast('カメラを起動できない環境です。画像ファイル選択をご利用ください', 'error');
-        return;
-      }
-
-      stopReceiptCamera(false);
-      box.classList.remove('hidden');
-
-      try {
-        activeCameraStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          },
-          audio: false
-        });
-        video.srcObject = activeCameraStream;
-        await video.play();
-      } catch (err) {
-        box.classList.add('hidden');
-        showToast('カメラの起動が許可されていないか、カメラが見つかりません', 'error');
       }
     }
 
@@ -1095,11 +1070,16 @@
         });
       });
       dropzone.addEventListener('drop', (e) => {
-        const file = e.dataTransfer?.files?.[0];
-        if (file && file.type.startsWith('image/')) {
+        const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith('image/'));
+        if (files.length === 1) {
           const reader = new FileReader();
-          reader.onload = () => setReceiptPreviewImage(reader.result);
-          reader.readAsDataURL(file);
+          reader.onload = () => {
+            setReceiptPreviewImage(reader.result);
+            showToast('レシート画像を読み込みました。「一度保存」を押して追加できます', 'info');
+          };
+          reader.readAsDataURL(files[0]);
+        } else if (files.length > 1) {
+          handleReceiptImageUpload({ target: { files, value: '' } });
         }
       });
     }

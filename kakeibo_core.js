@@ -982,7 +982,125 @@ function captureReceiptPhoto() {
   const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
   stopReceiptCamera(true);
   setReceiptPreviewImage(dataUrl);
-  showToast('レシートを撮影しました。「AI高精度解析」ボタンから解析できます', 'info');
+  showToast('レシートを撮影しました。「ストックに保存」を押して追加するか、続けて撮影できます', 'info');
+}
+
+function setReceiptPreviewImage(dataUrl) {
+  document.getElementById('receipt-preview-img').src = dataUrl;
+  document.getElementById('receipt-preview-wrapper').classList.remove('hidden');
+  updateGeminiKeyBadge();
+}
+
+function renderReceiptQueueUI() {
+  const count = queuedReceiptDataUrls.length;
+  const countEl = document.getElementById('queued-receipt-count');
+  const analyzeCountEl = document.getElementById('queued-analyze-count');
+  const thumbsEl = document.getElementById('queued-receipt-thumbnails');
+  const analyzeBtn = document.getElementById('analyze-queued-receipts-btn');
+  const clearBtn = document.getElementById('clear-receipt-queue-btn');
+  const queueWrapper = document.getElementById('receipt-queue-panel');
+
+  if (countEl) countEl.textContent = String(count);
+  if (analyzeCountEl) analyzeCountEl.textContent = String(count);
+  if (clearBtn) clearBtn.classList.toggle('hidden', count === 0);
+  if (analyzeBtn) analyzeBtn.classList.toggle('hidden', count === 0);
+  if (queueWrapper && count > 0) queueWrapper.classList.remove('hidden');
+
+  if (!thumbsEl) return;
+  if (count === 0) {
+    thumbsEl.classList.add('hidden');
+    thumbsEl.innerHTML = '';
+    return;
+  }
+  thumbsEl.classList.remove('hidden');
+  thumbsEl.innerHTML = queuedReceiptDataUrls
+    .map((url, idx) => `
+      <div class="relative shrink-0 w-14 h-16 rounded-lg border border-indigo-300 overflow-hidden bg-white group">
+        <img src="${url}" alt="保存済み${idx + 1}" class="w-full h-full object-cover">
+        <button type="button" onclick="removeQueuedReceiptAt(${idx})" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600/90 text-white text-[9px] flex items-center justify-center" title="この画像を削除">×</button>
+        <span class="absolute bottom-0 inset-x-0 bg-indigo-900/80 text-white text-[9px] text-center">${idx + 1}枚目</span>
+      </div>
+    `)
+    .join('');
+}
+
+function removeQueuedReceiptAt(index) {
+  if (index >= 0 && index < queuedReceiptDataUrls.length) {
+    queuedReceiptDataUrls.splice(index, 1);
+    renderReceiptQueueUI();
+    showToast('保存リストから画像を1枚削除しました', 'info');
+  }
+}
+
+function saveCurrentPreviewToQueue(reopenCamera = false) {
+  const img = document.getElementById('receipt-preview-img');
+  if (!img || !img.src || !img.src.startsWith('data:')) {
+    showToast('先にレシート画像を撮影または選択してください', 'error');
+    return;
+  }
+  if (queuedReceiptDataUrls.length >= 10) {
+    showToast('レシートの保存は最大10枚まで追加できます', 'error');
+    return;
+  }
+  queuedReceiptDataUrls.push(img.src);
+  renderReceiptQueueUI();
+  clearReceiptImage();
+  if (reopenCamera) {
+    showToast(`${queuedReceiptDataUrls.length}枚目を保存しました。次のレシートを撮影してください`, 'info');
+    if (typeof startReceiptCamera === 'function') startReceiptCamera();
+  } else {
+    showToast(`${queuedReceiptDataUrls.length}枚目を保存しました。すべて保存後に「AI解析」を押してください`, 'success');
+  }
+}
+
+function addCurrentPreviewToQueueAndCamera() {
+  saveCurrentPreviewToQueue(true);
+}
+
+function clearReceiptQueue() {
+  queuedReceiptDataUrls = [];
+  renderReceiptQueueUI();
+  showToast('保存したレシート画像をすべてクリアしました', 'info');
+}
+
+function handleReceiptImageUpload(event) {
+  const files = Array.from(event.target.files || []);
+  if (files.length === 0) return;
+
+  if (files.length === 1) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      setReceiptPreviewImage(reader.result);
+      showToast('レシート画像を読み込みました。「ストックに保存」を押して蓄積できます', 'info');
+    };
+    reader.readAsDataURL(files[0]);
+  } else {
+    // 複数ファイル一括選択時はすべて保存ストックへ追加
+    let added = 0;
+    Promise.all(
+      files.slice(0, 10 - queuedReceiptDataUrls.length).map(
+        (file) =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((results) => {
+      for (const dataUrl of results) {
+        if (dataUrl && typeof dataUrl === 'string') {
+          queuedReceiptDataUrls.push(dataUrl);
+          added++;
+        }
+      }
+      renderReceiptQueueUI();
+      if (added > 0) {
+        showToast(`${added}枚のレシート画像を保存リストに追加しました。「AI解析」ボタンで一括解析できます`, 'success');
+      }
+    });
+  }
+  event.target.value = '';
 }
 
 function setReceiptPreviewImage(dataUrl) {
@@ -1571,7 +1689,7 @@ async function analyzeQueuedReceiptsWithGemini() {
   }
 
   if (imagesToSend.length === 0) {
-    showToast('解析するレシート画像がありません', 'error');
+    showToast('保存されたレシート画像がありません', 'error');
     return;
   }
 
@@ -1587,10 +1705,10 @@ async function analyzeQueuedReceiptsWithGemini() {
     errDetailBox.classList.add('hidden');
     errDetailBox.textContent = '';
   }
-  progressBox.classList.remove('hidden');
-  statusText.textContent = `分割画像(${imagesToSend.length}枚)をまとめてGemini AIへ送信中...`;
-  percentText.textContent = '40%';
-  progressBar.style.width = '40%';
+  if (progressBox) progressBox.classList.remove('hidden');
+  if (statusText) statusText.textContent = `保存済みレシート(${imagesToSend.length}枚)をまとめてGemini AIへ送信中...`;
+  if (percentText) percentText.textContent = '40%';
+  if (progressBar) progressBar.style.width = '40%';
 
   try {
     const imageParts = [];
@@ -1605,7 +1723,7 @@ async function analyzeQueuedReceiptsWithGemini() {
     }
 
     const categoryListText = buildCategoryHierarchyPromptText();
-    const promptText = `添付の分割レシート画像から重複を除いて統合し、以下のJSON形式のみを出力してください（マークダウン不要）。
+    const promptText = `添付の保存済みレシート画像（${imagesToSend.length}枚）からすべての商品明細を読み取り、重複を除いて統合した上で以下のJSON形式のみを出力してください（マークダウン不要）。
 {"date":"YYYY-MM-DD","store":"店舗名","payment":"支払方法","receiptTotal":最終支払合計の整数,"items":[{"name":"商品名","price":整数,"majorId":"ID","mediumId":"ID","minorId":"ID"}]}
 ルール:
 1. 値引きはマイナス整数(例:-50)。
@@ -1630,9 +1748,9 @@ ${categoryListText}`;
         }
       },
       (m) => {
-        statusText.textContent = `分割画像(${imagesToSend.length}枚)を高速AI解析中 (${m})...`;
-        percentText.textContent = '75%';
-        progressBar.style.width = '75%';
+        if (statusText) statusText.textContent = `保存済み画像(${imagesToSend.length}枚)を高速AI解析中 (${m})...`;
+        if (percentText) percentText.textContent = '75%';
+        if (progressBar) progressBar.style.width = '75%';
       },
       90000
     );
@@ -1640,21 +1758,21 @@ ${categoryListText}`;
     const rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const parsed = extractJsonObjectFromText(rawJsonText);
 
-    percentText.textContent = '100%';
-    progressBar.style.width = '100%';
-    statusText.textContent = `AI一括解析完了！(${modelUsed})`;
+    if (percentText) percentText.textContent = '100%';
+    if (progressBar) progressBar.style.width = '100%';
+    if (statusText) statusText.textContent = `AI一括解析完了！(${modelUsed})`;
 
     applyParsedReceiptJsonToForm(parsed, modelUsed);
     queuedReceiptDataUrls = [];
     renderReceiptQueueUI();
   } catch (err) {
     console.error('Gemini Multi-Receipt Error:', err);
-    statusText.textContent = 'AI一括解析エラー';
+    if (statusText) statusText.textContent = 'AI一括解析エラー';
     if (errDetailBox) {
       errDetailBox.textContent = `詳細エラー: ${err.message}`;
       errDetailBox.classList.remove('hidden');
     }
-    showToast('複数画像のAI解析に失敗しました。エラー詳細を確認してください', 'error');
+    showToast('保存済み画像のAI解析に失敗しました。エラー詳細を確認してください', 'error');
   } finally {
     if (aiBtn) aiBtn.disabled = false;
   }
@@ -2201,6 +2319,8 @@ document.addEventListener('click', async (e) => {
     renderHistory();
   } else if (action === 'edit-receipt') {
     startEditReceipt(btn.dataset.id);
+  } else if (action === 'copy-receipt') {
+    copyReceiptToForm(btn.dataset.id);
   } else if (action === 'delete-receipt') {
     await deleteReceipt(btn.dataset.id);
   } else if (action === 'remove-row') {
@@ -3158,4 +3278,47 @@ function initExtendedKakeiboFeatures() {
   if (cfg.url && cfg.autoSync !== false) {
     pullFromCloudSync().catch(() => {});
   }
+}
+
+function copyReceiptToForm(receiptId) {
+  const rec = appState.receipts.find((r) => r.id === receiptId);
+  if (!rec) return;
+
+  document.getElementById('editing-receipt-id').value = '';
+  document.getElementById('editing-badge').classList.add('hidden');
+  const titleEl = document.getElementById('form-panel-title');
+  if (titleEl) titleEl.textContent = '購入データの登録（コピー作成）';
+  document.getElementById('submit-btn-label').textContent = 'この内容で新規登録する';
+
+  document.getElementById('form-date').value = getTodayDateStr();
+  document.getElementById('form-store').value = rec.store;
+  if (appState.payments.includes(rec.payment)) {
+    document.getElementById('form-payment').value = rec.payment;
+  }
+  document.getElementById('form-memo').value = rec.memo || '';
+
+  const container = document.getElementById('item-rows-container');
+  container.innerHTML = '';
+  const items = rec.items || [];
+  if (items.length > 0) {
+    for (const itm of items) {
+      addItemRow({
+        name: itm.name,
+        price: itm.price,
+        majorId: itm.majorId,
+        mediumId: itm.mediumId,
+        minorId: itm.minorId
+      });
+    }
+  } else {
+    addItemRow();
+  }
+
+  if (typeof switchMobileView === 'function') {
+    switchMobileView('entry');
+  } else {
+    const formEl = document.getElementById('receipt-form');
+    if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  showToast(`「${rec.store}」の内容をコピーしました（日付は本日に設定）`, 'info');
 }
