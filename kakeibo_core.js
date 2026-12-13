@@ -971,23 +971,31 @@ function stopReceiptCamera(hideBox = true) {
 function captureReceiptPhoto() {
   const video = document.getElementById('camera-video');
   const canvas = document.getElementById('camera-capture-canvas');
-  if (!video || !video.videoWidth) {
+  if (!video || !canvas) {
+    showToast('カメラ要素が見つかりません', 'error');
+    return;
+  }
+  const vw = video.videoWidth || video.clientWidth || 1280;
+  const vh = video.videoHeight || video.clientHeight || 720;
+  if (!vw || !vh) {
     showToast('カメラ映像の準備中です。少し待って再度押してください', 'error');
     return;
   }
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  canvas.width = vw;
+  canvas.height = vh;
   canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
 
   const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
   stopReceiptCamera(true);
   setReceiptPreviewImage(dataUrl);
-  showToast('レシートを撮影しました。「ストックに保存」を押して追加するか、続けて撮影できます', 'info');
+  showToast('レシートを撮影しました。「このレシートを一度保存」または「保存して次を撮影」を押してください', 'info');
 }
 
 function setReceiptPreviewImage(dataUrl) {
-  document.getElementById('receipt-preview-img').src = dataUrl;
-  document.getElementById('receipt-preview-wrapper').classList.remove('hidden');
+  const img = document.getElementById('receipt-preview-img');
+  const wrapper = document.getElementById('receipt-preview-wrapper');
+  if (img) img.src = dataUrl;
+  if (wrapper) wrapper.classList.remove('hidden');
   updateGeminiKeyBadge();
 }
 
@@ -1071,11 +1079,10 @@ function handleReceiptImageUpload(event) {
     const reader = new FileReader();
     reader.onload = () => {
       setReceiptPreviewImage(reader.result);
-      showToast('レシート画像を読み込みました。「ストックに保存」を押して蓄積できます', 'info');
+      showToast('レシート画像を読み込みました。「このレシートを一度保存」を押して追加できます', 'info');
     };
     reader.readAsDataURL(files[0]);
   } else {
-    // 複数ファイル一括選択時はすべて保存ストックへ追加
     let added = 0;
     Promise.all(
       files.slice(0, 10 - queuedReceiptDataUrls.length).map(
@@ -1101,73 +1108,6 @@ function handleReceiptImageUpload(event) {
     });
   }
   event.target.value = '';
-}
-
-function setReceiptPreviewImage(dataUrl) {
-  document.getElementById('receipt-preview-img').src = dataUrl;
-  document.getElementById('receipt-preview-wrapper').classList.remove('hidden');
-  updateGeminiKeyBadge();
-}
-
-function renderReceiptQueueUI() {
-  const count = queuedReceiptDataUrls.length;
-  const countEl = document.getElementById('queued-receipt-count');
-  const analyzeCountEl = document.getElementById('queued-analyze-count');
-  const thumbsEl = document.getElementById('queued-receipt-thumbnails');
-  const analyzeBtn = document.getElementById('analyze-queued-receipts-btn');
-  const clearBtn = document.getElementById('clear-receipt-queue-btn');
-
-  if (countEl) countEl.textContent = String(count);
-  if (analyzeCountEl) analyzeCountEl.textContent = String(count);
-  if (clearBtn) clearBtn.classList.toggle('hidden', count === 0);
-  if (analyzeBtn) analyzeBtn.classList.toggle('hidden', count === 0);
-
-  if (!thumbsEl) return;
-  if (count === 0) {
-    thumbsEl.classList.add('hidden');
-    thumbsEl.innerHTML = '';
-    return;
-  }
-  thumbsEl.classList.remove('hidden');
-  thumbsEl.innerHTML = queuedReceiptDataUrls
-    .map((url, idx) => `
-      <div class="relative shrink-0 w-12 h-14 rounded-lg border border-indigo-300 overflow-hidden bg-white">
-        <img src="${url}" alt="分割${idx + 1}" class="w-full h-full object-cover">
-        <span class="absolute bottom-0 inset-x-0 bg-indigo-900/75 text-white text-[9px] text-center">${idx + 1}枚目</span>
-      </div>
-    `)
-    .join('');
-}
-
-function addCurrentPreviewToQueueAndCamera() {
-  const img = document.getElementById('receipt-preview-img');
-  if (!img || !img.src || !img.src.startsWith('data:')) {
-    showToast('先にレシート画像を撮影または選択してください', 'error');
-    return;
-  }
-  if (queuedReceiptDataUrls.length >= 6) {
-    showToast('分割ストックは最大6枚まで追加できます', 'error');
-    return;
-  }
-  queuedReceiptDataUrls.push(img.src);
-  renderReceiptQueueUI();
-  showToast(`${queuedReceiptDataUrls.length}枚目をストックしました。次の部分を撮影してください`, 'info');
-  clearReceiptImage();
-  if (typeof startReceiptCamera === 'function') startReceiptCamera();
-}
-
-function clearReceiptQueue() {
-  queuedReceiptDataUrls = [];
-  renderReceiptQueueUI();
-  showToast('分割ストックをクリアしました', 'info');
-}
-
-function handleReceiptImageUpload(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => setReceiptPreviewImage(reader.result);
-  reader.readAsDataURL(file);
 }
 
 function clearReceiptImage() {
