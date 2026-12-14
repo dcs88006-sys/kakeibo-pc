@@ -1,6 +1,6 @@
 /**
  * スマート家計簿 Pro - PC版・モバイル版 共通コアロジック (kakeibo_core.js)
- * データ管理・サニタイズ・集計・レシートAI解析/OCR・マスタ管理・Excel出力・クラウド同期を統合
+ * データ管理・サニタイズ・集計・レシートAI解析/OCR・マスタ管理・Excel出力・クラウド同期・パスキー認証を統合
  */
 
 // =========================================================================
@@ -17,6 +17,7 @@ const ALLOWED_GEMINI_MODELS = [
 const FALLBACK_MODELS = [...ALLOWED_GEMINI_MODELS];
 const EXTRA_FINANCE_STORAGE = 'smart_kakeibo_extra_finance_v1';
 const CLOUD_SYNC_STORAGE = 'smart_kakeibo_cloud_sync_v1';
+const PASSKEY_LOCK_STORAGE = 'smart_kakeibo_passkey_lock_v1';
 const MAX_STRING_LEN = 120;
 const MAX_MEMO_LEN = 500;
 const MAX_ITEMS_PER_RECEIPT = 200;
@@ -3396,6 +3397,7 @@ async function pullFromCloudSync() {
 
 function initExtendedKakeiboFeatures() {
   injectExtendedModals();
+  initPasskeySecurityLock();
   const origSave = saveAppState;
   saveAppState = function() {
     origSave();
@@ -3411,6 +3413,348 @@ function initExtendedKakeiboFeatures() {
   if (cfg.url && cfg.autoSync !== false) {
     pullFromCloudSync().catch(() => {});
   }
+}
+
+// =========================================================================
+// 12. 起動時 パスキー（WebAuthn 指紋・顔認証）＆ 予備 PIN ロック機能
+// =========================================================================
+let isAppUnlocked = false;
+
+function getPasskeyLockConfig() {
+  try {
+    const raw = localStorage.getItem(PASSKEY_LOCK_STORAGE);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return {
+        enabled: Boolean(p?.enabled),
+        credentialId: typeof p?.credentialId === 'string' ? p.credentialId : '',
+        pinHash: typeof p?.pinHash === 'string' ? p.pinHash : ''
+      };
+    }
+  } catch (e) {}
+  return { enabled: false, credentialId: '', pinHash: '' };
+}
+
+function savePasskeyLockConfig(cfg) {
+  try {
+    localStorage.setItem(PASSKEY_LOCK_STORAGE, JSON.stringify(cfg));
+  } catch (e) {}
+}
+
+function bufferToBase64Url(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBuffer(b64url) {
+  const b64 = String(b64url || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+  const bin = atob(b64 + pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+async function hashPinCode(pin) {
+  const text = `kakeibo_pin_salt_${String(pin || '').trim()}`;
+  if (window.crypto && window.crypto.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return btoa(text);
+}
+
+function injectPasskeyModalsAndOverlay() {
+  if (document.getElementById('passkey-lock-overlay')) return;
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `
+    <!-- 起動時ロック画面オーバーレイ -->
+    <div id="passkey-lock-overlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[100] hidden items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center text-white space-y-5">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-brand-500 to-indigo-600 flex items-center justify-center text-3xl shadow-lg">
+          <i class="fa-solid fa-fingerprint"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-bold tracking-tight">スマート家計簿 Pro ロック中</h2>
+          <p class="text-xs text-slate-400 mt-1">指紋・顔認証（パスキー）または予備PINでロックを解除してください</p>
+        </div>
+
+        <button type="button" id="unlock-with-passkey-btn" onclick="authenticateWithPasskey()" class="w-full py-3.5 px-4 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-2xl shadow-md flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-fingerprint text-lg"></i>
+          <span>パスキー（指紋・顔認証）で解除</span>
+        </button>
+
+        <div id="unlock-pin-section" class="pt-3 border-t border-slate-800 space-y-2.5">
+          <label class="block text-[11px] text-slate-400">予備PINコードで解除</label>
+          <div class="flex gap-2">
+            <input type="password" id="unlock-pin-input" inputmode="numeric" maxlength="8" placeholder="PINコードを入力" onkeydown="if(event.key==='Enter')unlockWithPin()" class="flex-1 px-3.5 py-2.5 text-sm text-center tracking-widest bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-brand-500">
+            <button type="button" onclick="unlockWithPin()" class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-xl transition">解除</button>
+          </div>
+        </div>
+        <p id="passkey-unlock-error" class="hidden text-xs text-rose-400 font-medium"></p>
+      </div>
+    </div>
+
+    <!-- パスキー・セキュリティ設定モーダル -->
+    <div id="passkey-settings-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-sm sm:text-base font-bold text-slate-800">
+            <i class="fa-solid fa-fingerprint text-indigo-600 mr-2"></i>起動時パスキー・ロック設定
+          </h3>
+          <button type="button" onclick="closeExtModal('passkey-settings-modal')" class="text-slate-400 hover:text-slate-600">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div id="passkey-env-notice" class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600 leading-relaxed"></div>
+
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">1. パスキー（指紋・顔認証）</span>
+            <span id="passkey-status-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">未登録</span>
+          </div>
+          <button type="button" onclick="registerDevicePasskey()" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition">
+            <i class="fa-solid fa-fingerprint"></i>
+            <span>この端末の指紋・顔認証を登録する</span>
+          </button>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">2. 予備PINコード（4〜8桁の数字）</span>
+            <span id="pin-status-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">未設定</span>
+          </div>
+          <div class="flex gap-2">
+            <input type="password" id="new-pin-code-input" inputmode="numeric" maxlength="8" placeholder="例: 1234" class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl">
+            <button type="button" onclick="saveNewPinCode()" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl">PIN設定</button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+          <button type="button" onclick="disablePasskeyLock()" class="px-3 py-2 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">
+            ロックを無効化
+          </button>
+          <button type="button" onclick="lockAppNow()" class="px-4 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition">
+            <i class="fa-solid fa-lock mr-1"></i>今すぐロックする
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(wrapper);
+}
+
+function initPasskeySecurityLock() {
+  injectPasskeyModalsAndOverlay();
+  const cfg = getPasskeyLockConfig();
+  if (cfg.enabled && (cfg.credentialId || cfg.pinHash)) {
+    isAppUnlocked = false;
+    showPasskeyLockOverlay(true);
+  } else {
+    isAppUnlocked = true;
+  }
+}
+
+function showPasskeyLockOverlay(autoTriggerPrompt = false) {
+  const overlay = document.getElementById('passkey-lock-overlay');
+  if (!overlay) return;
+  const cfg = getPasskeyLockConfig();
+  const passkeyBtn = document.getElementById('unlock-with-passkey-btn');
+  const pinSection = document.getElementById('unlock-pin-section');
+  const errEl = document.getElementById('passkey-unlock-error');
+  if (errEl) errEl.classList.add('hidden');
+
+  if (passkeyBtn) passkeyBtn.classList.toggle('hidden', !cfg.credentialId);
+  if (pinSection) pinSection.classList.toggle('hidden', !cfg.pinHash);
+
+  overlay.classList.remove('hidden');
+  overlay.classList.add('flex');
+
+  if (autoTriggerPrompt && cfg.credentialId) {
+    setTimeout(() => {
+      authenticateWithPasskey().catch(() => {});
+    }, 250);
+  }
+}
+
+function hidePasskeyLockOverlay() {
+  const overlay = document.getElementById('passkey-lock-overlay');
+  if (!overlay) return;
+  overlay.classList.add('hidden');
+  overlay.classList.remove('flex');
+  isAppUnlocked = true;
+}
+
+function openPasskeySettingsModal() {
+  injectPasskeyModalsAndOverlay();
+  const cfg = getPasskeyLockConfig();
+  const isSecure = window.isSecureContext && Boolean(window.PublicKeyCredential);
+  const envNotice = document.getElementById('passkey-env-notice');
+  if (envNotice) {
+    envNotice.innerHTML = isSecure
+      ? '<span class="text-emerald-700 font-bold"><i class="fa-solid fa-shield-check mr-1"></i>このブラウザ環境はパスキー（WebAuthn生体認証）に対応しています。</span>'
+      : '<span class="text-amber-700 font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>現在の環境（file:// または非HTTPS）ではOSの生体認証APIが制限されます。HTTPSで公開するか、下の「予備PINコード」をご利用ください。</span>';
+  }
+
+  const pkBadge = document.getElementById('passkey-status-badge');
+  if (pkBadge) {
+    pkBadge.textContent = cfg.credentialId ? '登録済み・有効' : '未登録';
+    pkBadge.className = cfg.credentialId
+      ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700'
+      : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+  }
+
+  const pinBadge = document.getElementById('pin-status-badge');
+  if (pinBadge) {
+    pinBadge.textContent = cfg.pinHash ? '設定済み' : '未設定';
+    pinBadge.className = cfg.pinHash
+      ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700'
+      : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+  }
+
+  const modal = document.getElementById('passkey-settings-modal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+async function registerDevicePasskey() {
+  if (!window.isSecureContext || !navigator.credentials || !window.PublicKeyCredential) {
+    showToast('このURL環境ではパスキーを登録できません（HTTPSまたはlocalhostが必要です）。予備PINをご利用ください', 'error');
+    return;
+  }
+
+  try {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const userId = new Uint8Array(16);
+    crypto.getRandomValues(userId);
+
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'スマート家計簿 Pro' },
+        user: {
+          id: userId,
+          name: 'kakeibo-user',
+          displayName: 'スマート家計簿ユーザー'
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 }
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required'
+        },
+        timeout: 60000
+      }
+    });
+
+    if (!cred || !cred.rawId) throw new Error('認証情報の取得に失敗しました');
+    const cfg = getPasskeyLockConfig();
+    cfg.enabled = true;
+    cfg.credentialId = bufferToBase64Url(cred.rawId);
+    savePasskeyLockConfig(cfg);
+    openPasskeySettingsModal();
+    showToast('パスキー（指紋・顔認証）を登録しました！次回起動時からロックが有効になります');
+  } catch (err) {
+    console.error('Passkey registration error:', err);
+    showToast(`パスキー登録がキャンセルまたは失敗しました (${err.name || 'エラー'})`, 'error');
+  }
+}
+
+async function authenticateWithPasskey() {
+  const cfg = getPasskeyLockConfig();
+  const errEl = document.getElementById('passkey-unlock-error');
+  if (!cfg.credentialId) return;
+
+  if (!window.isSecureContext || !navigator.credentials) {
+    if (errEl) {
+      errEl.textContent = 'このURLでは生体認証を呼び出せません。予備PINで解除してください。';
+      errEl.classList.remove('hidden');
+    }
+    return;
+  }
+
+  try {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [{
+          type: 'public-key',
+          id: base64UrlToBuffer(cfg.credentialId)
+        }],
+        userVerification: 'required',
+        timeout: 60000
+      }
+    });
+    if (assertion) {
+      hidePasskeyLockOverlay();
+      showToast('生体認証でロックを解除しました');
+    }
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = '認証がキャンセルされたか失敗しました。再度お試しいただくか予備PINを入力してください。';
+      errEl.classList.remove('hidden');
+    }
+  }
+}
+
+async function saveNewPinCode() {
+  const input = document.getElementById('new-pin-code-input');
+  const pin = (input?.value || '').trim();
+  if (!/^\d{4,8}$/.test(pin)) {
+    showToast('4〜8桁の半角数字でPINコードを入力してください', 'error');
+    return;
+  }
+  const cfg = getPasskeyLockConfig();
+  cfg.enabled = true;
+  cfg.pinHash = await hashPinCode(pin);
+  savePasskeyLockConfig(cfg);
+  if (input) input.value = '';
+  openPasskeySettingsModal();
+  showToast('予備PINコードを保存し、起動時ロックを有効化しました');
+}
+
+async function unlockWithPin() {
+  const input = document.getElementById('unlock-pin-input');
+  const errEl = document.getElementById('passkey-unlock-error');
+  const pin = (input?.value || '').trim();
+  const cfg = getPasskeyLockConfig();
+  const hashed = await hashPinCode(pin);
+  if (cfg.pinHash && hashed === cfg.pinHash) {
+    if (input) input.value = '';
+    hidePasskeyLockOverlay();
+    showToast('PINコードでロックを解除しました');
+  } else {
+    if (errEl) {
+      errEl.textContent = 'PINコードが正しくありません';
+      errEl.classList.remove('hidden');
+    }
+  }
+}
+
+async function disablePasskeyLock() {
+  const ok = await showConfirm('ロックの無効化', '起動時のパスキー・PINロックを解除しますか？');
+  if (!ok) return;
+  savePasskeyLockConfig({ enabled: false, credentialId: '', pinHash: '' });
+  openPasskeySettingsModal();
+  showToast('起動時ロックを無効化しました', 'info');
+}
+
+function lockAppNow() {
+  const cfg = getPasskeyLockConfig();
+  if (!cfg.enabled || (!cfg.credentialId && !cfg.pinHash)) {
+    showToast('先にパスキーまたは予備PINを登録してください', 'error');
+    return;
+  }
+  closeExtModal('passkey-settings-modal');
+  showPasskeyLockOverlay(false);
 }
 
 function copyReceiptToForm(receiptId) {
