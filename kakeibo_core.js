@@ -2400,17 +2400,174 @@ function isCreditCardPayment(paymentName) {
   return p.includes('クレジット') || p.includes('カード') || p.includes('credit');
 }
 
+// =========================================================================
+// 日本の銀行休業日判定（土日・祝日・振替休日・国民の休日・年末年始）＆ うるう年・月末計算
+// =========================================================================
+function isLeapYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+}
+
+function getDaysInMonth(year, month1to12) {
+  if (month1to12 === 2) return isLeapYear(year) ? 29 : 28;
+  if ([4, 6, 9, 11].includes(month1to12)) return 30;
+  return 31;
+}
+
+function getNthWeekdayOfMonth(year, month1to12, weekday0to6, nth) {
+  const firstDow = new Date(year, month1to12 - 1, 1).getDay();
+  const offset = (weekday0to6 - firstDow + 7) % 7;
+  return 1 + offset + (nth - 1) * 7;
+}
+
+function getVernalEquinoxDay(year) {
+  // 春分の日（1980〜2099年対応）
+  return Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+}
+
+function getAutumnalEquinoxDay(year) {
+  // 秋分の日（1980〜2099年対応）
+  return Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+}
+
+const japaneseBankHolidayCache = new Map();
+
+function getJapaneseBankHolidaySet(year) {
+  if (japaneseBankHolidayCache.has(year)) return japaneseBankHolidayCache.get(year);
+
+  const fmt = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const nationalHolidays = new Set();
+
+  // 固定祝日
+  nationalHolidays.add(fmt(year, 1, 1));   // 元日
+  nationalHolidays.add(fmt(year, 2, 11));  // 建国記念の日
+  nationalHolidays.add(fmt(year, 2, 23));  // 天皇誕生日
+  nationalHolidays.add(fmt(year, 4, 29));  // 昭和の日
+  nationalHolidays.add(fmt(year, 5, 3));   // 憲法記念日
+  nationalHolidays.add(fmt(year, 5, 4));   // みどりの日
+  nationalHolidays.add(fmt(year, 5, 5));   // こどもの日
+  nationalHolidays.add(fmt(year, 8, 11));  // 山の日
+  nationalHolidays.add(fmt(year, 11, 3));  // 文化の日
+  nationalHolidays.add(fmt(year, 11, 23)); // 勤労感謝の日
+
+  // ハッピーマンデー
+  nationalHolidays.add(fmt(year, 1, getNthWeekdayOfMonth(year, 1, 1, 2)));   // 成人の日 (1月第2月曜)
+  nationalHolidays.add(fmt(year, 7, getNthWeekdayOfMonth(year, 7, 1, 3)));   // 海の日 (7月第3月曜)
+  nationalHolidays.add(fmt(year, 9, getNthWeekdayOfMonth(year, 9, 1, 3)));   // 敬老の日 (9月第3月曜)
+  nationalHolidays.add(fmt(year, 10, getNthWeekdayOfMonth(year, 10, 1, 2))); // スポーツの日 (10月第2月曜)
+
+  // 春分の日・秋分の日
+  nationalHolidays.add(fmt(year, 3, getVernalEquinoxDay(year)));
+  nationalHolidays.add(fmt(year, 9, getAutumnalEquinoxDay(year)));
+
+  // 国民の休日（祝日に挟まれた平日）
+  const baseSorted = Array.from(nationalHolidays).sort();
+  for (const ds of baseSorted) {
+    const [yy, mm, dd] = ds.split('-').map(Number);
+    const next1 = new Date(yy, mm - 1, dd + 1);
+    const next2 = new Date(yy, mm - 1, dd + 2);
+    const s1 = fmt(next1.getFullYear(), next1.getMonth() + 1, next1.getDate());
+    const s2 = fmt(next2.getFullYear(), next2.getMonth() + 1, next2.getDate());
+    if (!nationalHolidays.has(s1) && nationalHolidays.has(s2) && next1.getDay() !== 0) {
+      nationalHolidays.add(s1);
+    }
+  }
+
+  // 振替休日（祝日が日曜日にあたる場合、その日後において最も近い国民の祝日でない日）
+  const bankHolidays = new Set(nationalHolidays);
+  for (const ds of Array.from(nationalHolidays).sort()) {
+    const [yy, mm, dd] = ds.split('-').map(Number);
+    const dt = new Date(yy, mm - 1, dd);
+    if (dt.getDay() === 0) {
+      let sub = new Date(yy, mm - 1, dd + 1);
+      while (bankHolidays.has(fmt(sub.getFullYear(), sub.getMonth() + 1, sub.getDate()))) {
+        sub.setDate(sub.getDate() + 1);
+      }
+      bankHolidays.add(fmt(sub.getFullYear(), sub.getMonth() + 1, sub.getDate()));
+    }
+  }
+
+  // 銀行法施行令に基づく年末年始休業日（12月31日、1月1日〜1月3日）
+  bankHolidays.add(fmt(year, 1, 2));
+  bankHolidays.add(fmt(year, 1, 3));
+  bankHolidays.add(fmt(year, 12, 31));
+
+  japaneseBankHolidayCache.set(year, bankHolidays);
+  return bankHolidays;
+}
+
+function isJapaneseBankHoliday(dateObj) {
+  const dow = dateObj.getDay();
+  if (dow === 0 || dow === 6) return true; // 土日
+  const y = dateObj.getFullYear();
+  const ds = `${y}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+  return getJapaneseBankHolidaySet(y).has(ds);
+}
+
+/**
+ * 指定日(YYYY-MM-DD)が銀行休業日の場合、翌営業日(YYYY-MM-DD)へ繰り越す
+ */
+function adjustToNextBankBusinessDay(dateStr) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return dateStr;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  let guard = 0;
+  while (isJapaneseBankHoliday(dt) && guard < 15) {
+    dt.setDate(dt.getDate() + 1);
+    guard++;
+  }
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * 指定年月(YYYY-MM)と指定日(1〜30, または31/99=月末)から
+ * うるう年・月末および銀行休業日（翌営業日繰越）を考慮した実際の引落日を算出する
+ */
+function resolveBankDebitDate(yearMonthStr, configuredDay) {
+  const [y, m] = yearMonthStr.split('-').map(Number);
+  const lastDay = getDaysInMonth(y, m);
+  const rawDay = Number(configuredDay) || 27;
+  // 31または99以上は「月末指定」として扱う（平年2月は28日、うるう年2月は29日、小の月は30日）
+  const targetDay = (rawDay >= 31) ? lastDay : Math.min(rawDay, lastDay);
+  const scheduledDate = `${y}-${String(m).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+  const actualDate = adjustToNextBankBusinessDay(scheduledDate);
+  return {
+    scheduledDate,
+    actualDate,
+    isShifted: scheduledDate !== actualDate,
+    isEndOfMonth: rawDay >= 31
+  };
+}
+
 function calcCardDebitMonth(purchaseDateStr, closingDay = 15) {
   const [y, m, d] = purchaseDateStr.split('-').map(Number);
-  const addMonths = d <= closingDay ? 1 : 2;
+  const lastDayOfPurchaseMonth = getDaysInMonth(y, m);
+  const effectiveClosing = (Number(closingDay) >= 31) ? lastDayOfPurchaseMonth : Math.min(Number(closingDay) || 15, lastDayOfPurchaseMonth);
+  const addMonths = d <= effectiveClosing ? 1 : 2;
   const dt = new Date(y, m - 1 + addMonths, 1);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * クレジットカード利用日から、締日・引落日（月末/うるう年対応）・銀行休業日（翌営業日繰越）を考慮した
+ * 実際の口座引落日(YYYY-MM-DD)と引落年月(YYYY-MM)を返す
+ */
+function calcCardActualDebitInfo(purchaseDateStr, closingDay = 15, debitDay = 10) {
+  const baseDebitMonth = calcCardDebitMonth(purchaseDateStr, closingDay);
+  const resolved = resolveBankDebitDate(baseDebitMonth, debitDay);
+  return {
+    baseDebitMonth,
+    scheduledDate: resolved.scheduledDate,
+    actualDate: resolved.actualDate,
+    actualMonth: resolved.actualDate.slice(0, 7),
+    isShifted: resolved.isShifted
+  };
 }
 
 function updateBankAndBudgetUI() {
   const baseBal = Number(extraFinanceState.bank.baseBalance) || 0;
   const baseDate = extraFinanceState.bank.baseDate || '2000-01-01';
   const closingDay = Number(extraFinanceState.bank.cardClosingDay) || 15;
+  const debitDay = Number(extraFinanceState.bank.cardDebitDay) || 10;
 
   const monthlyIncomes = extraFinanceState.incomes.filter((inc) => String(inc.date || '').startsWith(currentMonth));
   const monthIncomeSum = monthlyIncomes.reduce((acc, i) => acc + (Number(i.amount) || 0), 0);
@@ -2426,9 +2583,9 @@ function updateBankAndBudgetUI() {
   for (const rec of appState.receipts) {
     const recSum = (rec.items || []).reduce((a, i) => a + (Number(i.price) || 0), 0);
     if (isCreditCardPayment(rec.payment)) {
-      const debitMonth = calcCardDebitMonth(rec.date, closingDay);
-      if (debitMonth === currentMonth) cardDebitThisMonth += recSum;
-      if (rec.date >= baseDate) directCashOutAfterBase += recSum;
+      const debitInfo = calcCardActualDebitInfo(rec.date, closingDay, debitDay);
+      if (debitInfo.actualMonth === currentMonth) cardDebitThisMonth += recSum;
+      if (debitInfo.actualDate >= baseDate) directCashOutAfterBase += recSum;
     } else {
       if (rec.date >= baseDate) directCashOutAfterBase += recSum;
     }
@@ -2446,7 +2603,11 @@ function updateBankAndBudgetUI() {
   const incEl = document.getElementById('bank-income-display');
   if (incEl) incEl.textContent = `+¥${monthIncomeSum.toLocaleString()}`;
   const cardEl = document.getElementById('bank-card-debit-display');
-  if (cardEl) cardEl.textContent = `-¥${cardDebitThisMonth.toLocaleString()}`;
+  if (cardEl) {
+    const debitSample = resolveBankDebitDate(currentMonth, debitDay);
+    const shiftNote = debitSample.isShifted ? ` (${debitSample.actualDate.slice(5)}引落)` : '';
+    cardEl.textContent = `-¥${cardDebitThisMonth.toLocaleString()}${shiftNote}`;
+  }
 
   renderBudgetProgressBars();
 }
@@ -2510,14 +2671,17 @@ function injectExtendedModals() {
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">クレカ締日 (日)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">クレカ締日 (31=末日)</label>
             <input type="number" id="ext-card-closing" min="1" max="31" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">クレカ引落日 (翌月日)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">クレカ引落日 (31=末日)</label>
             <input type="number" id="ext-card-debit" min="1" max="31" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl">
           </div>
         </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          ※「31」を指定すると毎月の末日（うるう年の2月29日含む）として計算され、土日・祝日・年末年始に当たる場合は自動的に翌営業日へ繰り越されます。
+        </p>
         <button type="button" onclick="saveBankSettings()" class="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold rounded-xl">設定を保存する</button>
       </div>
     </div>
@@ -2576,9 +2740,21 @@ function injectExtendedModals() {
                 <input type="number" id="fix-amount" placeholder="金額" class="px-3 py-2 border border-slate-300 rounded-lg bg-white">
               </div>
               <div class="grid grid-cols-3 gap-2">
-                <input type="number" id="fix-day" min="1" max="31" value="25" placeholder="引落日" class="px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                <select id="fix-day" class="px-2.5 py-2 border border-slate-300 rounded-lg bg-white">
+                  <option value="1">1日</option>
+                  <option value="5">5日</option>
+                  <option value="10">10日</option>
+                  <option value="15">15日</option>
+                  <option value="20">20日</option>
+                  <option value="25" selected>25日</option>
+                  <option value="26">26日</option>
+                  <option value="27">27日</option>
+                  <option value="28">28日</option>
+                  <option value="31">末日 (月末/うるう年対応)</option>
+                </select>
                 <select id="fix-major" class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg bg-white"></select>
               </div>
+              <p class="text-[10px] text-slate-500">※引落日が土日・祝日・年末年始に当たる場合は翌営業日へ自動調整されます。</p>
               <button type="button" onclick="addFixedCostMaster()" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg">固定費マスタに追加</button>
             </div>
             <div id="fixed-cost-list-container" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
@@ -2781,32 +2957,42 @@ function deleteFixedCostMaster(id) {
 function renderFixedCostList() {
   const box = document.getElementById('fixed-cost-list-container');
   if (!box) return;
-  box.innerHTML = extraFinanceState.fixedCosts.map((f) => `
+  box.innerHTML = extraFinanceState.fixedCosts.map((f) => {
+    const dayLabel = Number(f.day) >= 31 ? '毎月末日' : `毎月${f.day}日`;
+    const preview = resolveBankDebitDate(currentMonth, f.day);
+    const previewBadge = preview.isShifted
+      ? `<span class="text-[10px] text-amber-600 font-bold ml-1">(${currentMonth.slice(5)}月予定: ${preview.scheduledDate.slice(5)}→翌営業日 ${preview.actualDate.slice(5)})</span>`
+      : `<span class="text-[10px] text-slate-400 ml-1">(${currentMonth.slice(5)}月引落日: ${preview.actualDate.slice(5)})</span>`;
+    return `
     <div class="flex items-center justify-between px-3.5 py-2.5 bg-white">
       <div>
         <div class="font-bold text-slate-800">${escapeHtml(f.name)}</div>
-        <div class="text-[11px] text-slate-400">毎月${f.day}日 / ${escapeHtml(f.payment)}</div>
+        <div class="text-[11px] text-slate-400">${dayLabel} / ${escapeHtml(f.payment)}${previewBadge}</div>
       </div>
       <div class="flex items-center gap-2.5">
         <span class="font-bold text-slate-800">¥${Number(f.amount).toLocaleString()}</span>
         <button type="button" onclick="deleteFixedCostMaster('${escapeAttr(f.id)}')" class="text-rose-500 px-1"><i class="fa-solid fa-trash"></i></button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 function postFixedCostsForSelectedMonth() {
   let addedCount = 0;
   for (const f of extraFinanceState.fixedCosts) {
-    const dayStr = String(Math.min(28, Number(f.day) || 25)).padStart(2, '0');
-    const date = `${currentMonth}-${dayStr}`;
-    const already = appState.receipts.some((r) => r.date === date && r.store === f.name && r.memo === '固定費一括記帳');
+    const resolved = resolveBankDebitDate(currentMonth, f.day);
+    const date = resolved.actualDate;
+    const memoNote = resolved.isShifted
+      ? `固定費一括記帳 (本来日:${resolved.scheduledDate}→翌営業日引落)`
+      : '固定費一括記帳';
+    const already = appState.receipts.some((r) => r.date === date && r.store === f.name && String(r.memo || '').startsWith('固定費一括記帳'));
     if (already) continue;
     appState.receipts.unshift({
       id: uid('rec'),
       date,
       store: f.name,
       payment: f.payment || '口座振替',
-      memo: '固定費一括記帳',
+      memo: memoNote,
       items: [{ id: uid('itm'), name: f.name, price: Number(f.amount), majorId: f.majorId, mediumId: f.mediumId, minorId: f.minorId }]
     });
     addedCount++;
@@ -2814,9 +3000,9 @@ function postFixedCostsForSelectedMonth() {
   if (addedCount > 0) {
     saveAppState();
     refreshDashboard();
-    showToast(`${currentMonth} に固定費 ${addedCount}件を一括記帳しました`);
+    showToast(`${currentMonth} 分の固定費 ${addedCount}件を営業日調整のうえ記帳しました`);
   } else {
-    showToast(`${currentMonth} の固定費はすでに記帳済みです`, 'info');
+    showToast(`${currentMonth} 分の固定費はすでに記帳済みです`, 'info');
   }
 }
 
@@ -2859,16 +3045,19 @@ ${catList}`;
     if (txs.length === 0) throw new Error('利用明細を抽出できませんでした');
 
     const closingDay = extraFinanceState.bank.cardClosingDay || 15;
-    const debitDay = String(extraFinanceState.bank.cardDebitDay || 10).padStart(2, '0');
+    const debitDay = extraFinanceState.bank.cardDebitDay || 10;
     for (const tx of txs) {
       const d = sanitizeDate(tx.date, getTodayDateStr());
-      const debitMonth = calcCardDebitMonth(d, closingDay);
+      const debitInfo = calcCardActualDebitInfo(d, closingDay, debitDay);
+      const debitMemo = debitInfo.isShifted
+        ? `引落予定: ${debitInfo.actualDate} (本来${debitInfo.scheduledDate}→翌営業日)`
+        : `引落予定: ${debitInfo.actualDate}`;
       appState.receipts.unshift({
         id: uid('rec'),
         date: d,
         store: sanitizeText(tx.store, 80, 'カード利用'),
         payment: 'クレジットカード',
-        memo: `引落予定: ${debitMonth}-${debitDay}`,
+        memo: debitMemo,
         items: [{
           id: uid('itm'),
           name: sanitizeText(tx.store, 80, 'カード利用'),
@@ -2881,7 +3070,7 @@ ${catList}`;
     }
     saveAppState();
     refreshDashboard();
-    statusEl.textContent = `${txs.length}件のカード利用明細を登録しました（翌月引落自動計算済）`;
+    statusEl.textContent = `${txs.length}件のカード利用明細を登録しました（月末・うるう年・銀行営業日調整済）`;
     showToast(`クレカ明細 ${txs.length}件を一括登録しました`);
   } catch (err) {
     statusEl.textContent = `エラー: ${err.message}`;
@@ -3029,10 +3218,12 @@ function exportExcel5Sheets() {
   const targetYear = currentMonth.slice(0, 4);
   const allItemRows = [];
   const monthItemRows = [];
+  const closingDay = extraFinanceState.bank.cardClosingDay || 15;
+  const debitDay = extraFinanceState.bank.cardDebitDay || 10;
 
   for (const rec of appState.receipts) {
     const debitMonth = isCreditCardPayment(rec.payment)
-      ? calcCardDebitMonth(rec.date, extraFinanceState.bank.cardClosingDay || 15)
+      ? calcCardActualDebitInfo(rec.date, closingDay, debitDay).actualMonth
       : rec.date.slice(0, 7);
     for (const itm of rec.items || []) {
       const names = findCategoryNames(itm.majorId, itm.mediumId, itm.minorId);
