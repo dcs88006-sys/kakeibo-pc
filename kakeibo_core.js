@@ -3619,7 +3619,7 @@ function openPasskeySettingsModal() {
   modal.classList.remove('hidden');
   modal.classList.add('flex');
 }
-
+window.openPasskeySettingsModal = openPasskeySettingsModal;
 async function registerDevicePasskey() {
   if (!window.isSecureContext || !navigator.credentials || !window.PublicKeyCredential) {
     showToast('このURL環境ではパスキーを登録できません（HTTPSまたはlocalhostが必要です）。予備PINをご利用ください', 'error');
