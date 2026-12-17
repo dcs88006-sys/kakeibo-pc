@@ -2719,6 +2719,7 @@ function injectExtendedModals() {
               <select id="inc-type" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
                 <option value="給料">給料</option>
                 <option value="ボーナス">ボーナス</option>
+                <option value="年金">年金</option>
                 <option value="副収入・その他">副収入・その他</option>
               </select>
             </div>
