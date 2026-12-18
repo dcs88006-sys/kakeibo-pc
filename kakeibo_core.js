@@ -2367,6 +2367,7 @@ function loadExtraFinanceState() {
           { id: 'fix_1', name: '生命保険料', amount: 12000, day: 27, payment: '口座振替', majorId: 'cat_medical', mediumId: 'med_hospital', minorId: 'min_clinic' },
           { id: 'fix_2', name: '住民税・税金積立', amount: 15000, day: 25, payment: '口座振替', majorId: 'cat_utility', mediumId: 'med_housing', minorId: 'min_rent' }
         ],
+        atmHistory: Array.isArray(p?.atmHistory) ? p.atmHistory : [],
         budgets: (p?.budgets && typeof p.budgets === 'object') ? p.budgets : {
           cat_food: 45000,
           cat_daily: 12000,
@@ -2385,6 +2386,7 @@ function loadExtraFinanceState() {
       { id: 'fix_1', name: '生命保険料', amount: 12000, day: 27, payment: '口座振替', majorId: 'cat_medical', mediumId: 'med_hospital', minorId: 'min_clinic' },
       { id: 'fix_2', name: '住民税・税金積立', amount: 15000, day: 25, payment: '口座振替', majorId: 'cat_utility', mediumId: 'med_housing', minorId: 'min_rent' }
     ],
+    atmHistory: [],
     budgets: { cat_food: 45000, cat_daily: 12000, cat_medical: 8000, cat_transport: 15000, cat_hobby: 15000, cat_utility: 65000 }
   };
 }
@@ -2581,6 +2583,19 @@ function updateBankAndBudgetUI() {
     if (inc.date >= baseDate) allIncomeAfterBase += Number(inc.amount) || 0;
   }
 
+  // ATM利用履歴をメイン口座予測残高に反映（引き出しは支出集計と二重計上せず残高のみ増減）
+  let atmNetAfterBase = 0;
+  for (const atm of extraFinanceState.atmHistory || []) {
+    if (!atm.date || atm.date < baseDate) continue;
+    const amt = Number(atm.amount) || 0;
+    const fee = Number(atm.fee) || 0;
+    if (atm.type === 'deposit') {
+      atmNetAfterBase += amt - fee;
+    } else {
+      atmNetAfterBase -= amt + fee;
+    }
+  }
+
   for (const rec of appState.receipts) {
     const recSum = (rec.items || []).reduce((a, i) => a + (Number(i.price) || 0), 0);
     if (isCreditCardPayment(rec.payment)) {
@@ -2592,7 +2607,7 @@ function updateBankAndBudgetUI() {
     }
   }
 
-  const projected = baseBal + allIncomeAfterBase - directCashOutAfterBase;
+  const projected = baseBal + allIncomeAfterBase + atmNetAfterBase - directCashOutAfterBase;
   const projEl = document.getElementById('bank-projected-balance');
   if (projEl) {
     projEl.textContent = projected < 0 ? `-¥${Math.abs(projected).toLocaleString()}` : `¥${projected.toLocaleString()}`;
@@ -2703,17 +2718,23 @@ function injectExtendedModals() {
     <div id="finance-manager-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
       <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-slate-200">
         <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-          <h3 class="text-xs sm:text-sm font-bold">収入管理・固定費一括記帳・クレカ明細一括AI取込</h3>
+          <h3 class="text-xs sm:text-sm font-bold">収入・固定費・クレカ・ATM管理</h3>
           <button type="button" onclick="closeExtModal('finance-manager-modal')" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div class="grid grid-cols-3 bg-slate-100 p-1.5 gap-1.5 border-b border-slate-200">
-          <button type="button" id="fin-tab-income" onclick="switchFinTab('income')" class="py-2 rounded-xl text-xs font-bold bg-brand-600 text-white">収入管理</button>
-          <button type="button" id="fin-tab-fixed" onclick="switchFinTab('fixed')" class="py-2 rounded-xl text-xs font-bold text-slate-600">固定費マスタ＆一括</button>
-          <button type="button" id="fin-tab-card" onclick="switchFinTab('card')" class="py-2 rounded-xl text-xs font-bold text-slate-600">クレカ明細 AI一括取込</button>
+        <div class="grid grid-cols-4 bg-slate-100 p-1.5 gap-1 border-b border-slate-200">
+          <button type="button" id="fin-tab-income" onclick="switchFinTab('income')" class="py-2 rounded-xl text-[11px] sm:text-xs font-bold bg-brand-600 text-white">収入</button>
+          <button type="button" id="fin-tab-fixed" onclick="switchFinTab('fixed')" class="py-2 rounded-xl text-[11px] sm:text-xs font-bold text-slate-600">固定費</button>
+          <button type="button" id="fin-tab-atm" onclick="switchFinTab('atm')" class="py-2 rounded-xl text-[11px] sm:text-xs font-bold text-slate-600">ATM履歴</button>
+          <button type="button" id="fin-tab-card" onclick="switchFinTab('card')" class="py-2 rounded-xl text-[11px] sm:text-xs font-bold text-slate-600">クレカAI</button>
         </div>
         <div class="p-5 overflow-y-auto space-y-4 text-sm">
           <!-- 収入管理 -->
           <div id="fin-pane-income" class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div id="inc-form-title" class="text-xs font-bold text-slate-700">収入の新規登録</div>
+              <button type="button" id="inc-cancel-edit-btn" onclick="cancelEditIncomeEntry()" class="hidden text-[10px] font-bold text-slate-500 underline">編集をキャンセル</button>
+            </div>
+            <input type="hidden" id="inc-editing-id" value="">
             <div class="grid grid-cols-2 gap-2.5">
               <input type="date" id="inc-date" class="px-3 py-2 text-xs border border-slate-300 rounded-xl">
               <select id="inc-type" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
@@ -2725,7 +2746,7 @@ function injectExtendedModals() {
             </div>
             <div class="flex gap-2">
               <input type="number" id="inc-amount" placeholder="入金額 (円)" class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl">
-              <button type="button" onclick="addIncomeEntry()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl">収入を登録</button>
+              <button type="button" id="inc-submit-btn" onclick="addIncomeEntry()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl">収入を登録</button>
             </div>
             <div id="income-list-container" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs"></div>
           </div>
@@ -2736,7 +2757,11 @@ function injectExtendedModals() {
               <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>選択月 (<span id="fixed-target-month-label"></span>) に固定費を一括記帳する
             </button>
             <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-              <div class="font-bold text-slate-700">固定費マスタ新規追加</div>
+              <div class="flex items-center justify-between">
+                <div id="fix-form-title" class="font-bold text-slate-700">固定費マスタ新規追加</div>
+                <button type="button" id="fix-cancel-edit-btn" onclick="cancelEditFixedCostMaster()" class="hidden text-[10px] font-bold text-slate-500 underline">編集をキャンセル</button>
+              </div>
+              <input type="hidden" id="fix-editing-id" value="">
               <div class="grid grid-cols-3 gap-2">
                 <input type="text" id="fix-name" placeholder="項目名（生命保険料・税金等）" class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg bg-white">
                 <input type="number" id="fix-amount" placeholder="金額" class="px-3 py-2 border border-slate-300 rounded-lg bg-white">
@@ -2757,9 +2782,37 @@ function injectExtendedModals() {
                 <select id="fix-major" class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg bg-white"></select>
               </div>
               <p class="text-[10px] text-slate-500">※引落日が土日・祝日・年末年始に当たる場合は翌営業日へ自動調整されます。</p>
-              <button type="button" onclick="addFixedCostMaster()" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg">固定費マスタに追加</button>
+              <button type="button" id="fix-submit-btn" onclick="addFixedCostMaster()" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg">固定費マスタに追加</button>
             </div>
             <div id="fixed-cost-list-container" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
+          </div>
+
+          <!-- ATM利用履歴（引き出し・預け入れ・振込・手数料） -->
+          <div id="fin-pane-atm" class="hidden space-y-3 text-xs">
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div id="atm-form-title" class="font-bold text-slate-700"><i class="fa-solid fa-building-columns text-brand-600 mr-1.5"></i>ATM利用履歴を登録</div>
+                <button type="button" id="atm-cancel-edit-btn" onclick="cancelEditAtmEntry()" class="hidden text-[10px] font-bold text-slate-500 underline">編集をキャンセル</button>
+              </div>
+              <input type="hidden" id="atm-editing-id" value="">
+              <div class="grid grid-cols-2 gap-2">
+                <input type="date" id="atm-date" class="px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                <select id="atm-type" class="px-2.5 py-2 border border-slate-300 rounded-lg bg-white">
+                  <option value="withdraw">引き出し（出金）</option>
+                  <option value="deposit">預け入れ（入金）</option>
+                  <option value="transfer">振込</option>
+                </select>
+              </div>
+              <input type="text" id="atm-bank" placeholder="銀行・ATM名（例：セブン銀行ATM、ゆうちょ）" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+              <div class="grid grid-cols-2 gap-2">
+                <input type="number" id="atm-amount" placeholder="取引金額 (円)" min="0" class="px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                <input type="number" id="atm-fee" placeholder="ATM手数料 (円・任意)" min="0" class="px-3 py-2 border border-slate-300 rounded-lg bg-white">
+              </div>
+              <input type="text" id="atm-memo" placeholder="メモ（任意）" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+              <p class="text-[10px] text-slate-500">※口座予測残高には自動反映されますが、「引き出し」は支出集計グラフには含まれないため二重計上を防ぎます。</p>
+              <button type="button" id="atm-submit-btn" onclick="addAtmEntry()" class="w-full py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-lg">ATM履歴を登録</button>
+            </div>
+            <div id="atm-list-container" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
           </div>
 
           <!-- クレジットカード明細 一括AI取込 -->
@@ -2859,123 +2912,169 @@ function saveBudgetSettings() {
 function openFinanceManagerModal(tab = 'income') {
   const m = document.getElementById('finance-manager-modal');
   document.getElementById('inc-date').value = getTodayDateStr();
+  const atmDateEl = document.getElementById('atm-date');
+  if (atmDateEl) atmDateEl.value = getTodayDateStr();
   document.getElementById('fixed-target-month-label').textContent = currentMonth;
   const fixMaj = document.getElementById('fix-major');
   fixMaj.innerHTML = appState.categories.map((c) => `<option value="${escapeAttr(c.id)}">${escapeHtml(c.name)}</option>`).join('');
   renderIncomeList();
   renderFixedCostList();
+  renderAtmList();
   switchFinTab(tab);
   m.classList.remove('hidden');
   m.classList.add('flex');
 }
 
 function switchFinTab(tab) {
-  ['income', 'fixed', 'card'].forEach((t) => {
-    document.getElementById(`fin-pane-${t}`).classList.toggle('hidden', t !== tab);
+  ['income', 'fixed', 'atm', 'card'].forEach((t) => {
+    const pane = document.getElementById(`fin-pane-${t}`);
     const btn = document.getElementById(`fin-tab-${t}`);
-    btn.className = t === tab
-      ? 'py-2 rounded-xl text-xs font-bold bg-brand-600 text-white'
-      : 'py-2 rounded-xl text-xs font-bold text-slate-600';
+    if (pane) pane.classList.toggle('hidden', t !== tab);
+    if (btn) {
+      btn.className = t === tab
+        ? 'py-2 rounded-xl text-[11px] sm:text-xs font-bold bg-brand-600 text-white'
+        : 'py-2 rounded-xl text-[11px] sm:text-xs font-bold text-slate-600';
+    }
   });
 }
 
-function addIncomeEntry() {
-  const date = sanitizeDate(document.getElementById('inc-date').value, getTodayDateStr());
-  const type = sanitizeText(document.getElementById('inc-type').value, 40, '給料');
-  const amount = Math.round(Number(document.getElementById('inc-amount').value) || 0);
-  if (amount <= 0) {
-    showToast('入金額を正しく入力してください', 'error');
+function addAtmEntry() {
+  const editingId = (document.getElementById('atm-editing-id')?.value || '').trim();
+  const date = sanitizeDate(document.getElementById('atm-date')?.value, getTodayDateStr());
+  const type = document.getElementById('atm-type')?.value || 'withdraw';
+  const bank = sanitizeText(document.getElementById('atm-bank')?.value, 60, 'ATM');
+  const amount = Math.max(0, Math.round(Number(document.getElementById('atm-amount')?.value) || 0));
+  const fee = Math.max(0, Math.round(Number(document.getElementById('atm-fee')?.value) || 0));
+  const memo = sanitizeText(document.getElementById('atm-memo')?.value, 120, '');
+
+  if (amount <= 0 && fee <= 0) {
+    showToast('取引金額または手数料を入力してください', 'error');
     return;
   }
-  extraFinanceState.incomes.unshift({ id: uid('inc'), date, type, amount });
-  document.getElementById('inc-amount').value = '';
+
+  if (!Array.isArray(extraFinanceState.atmHistory)) {
+    extraFinanceState.atmHistory = [];
+  }
+
+  if (editingId) {
+    const target = extraFinanceState.atmHistory.find((a) => a.id === editingId);
+    if (target) {
+      target.date = date;
+      target.type = type;
+      target.bank = bank;
+      target.amount = amount;
+      target.fee = fee;
+      target.memo = memo;
+      showToast(`ATM履歴（${bank}）を更新しました`);
+    }
+    cancelEditAtmEntry();
+  } else {
+    extraFinanceState.atmHistory.unshift({ id: uid('atm'), date, type, bank, amount, fee, memo });
+    document.getElementById('atm-amount').value = '';
+    document.getElementById('atm-fee').value = '';
+    document.getElementById('atm-memo').value = '';
+    showToast(`ATM履歴（${bank}）を登録しました`);
+  }
   saveExtraFinanceState();
-  renderIncomeList();
+  renderAtmList();
   updateBankAndBudgetUI();
-  showToast(`${type} ¥${amount.toLocaleString()} を登録しました`);
 }
 
-function deleteIncomeEntry(id) {
-  extraFinanceState.incomes = extraFinanceState.incomes.filter((i) => i.id !== id);
+function startEditAtmEntry(id) {
+  const list = Array.isArray(extraFinanceState.atmHistory) ? extraFinanceState.atmHistory : [];
+  const target = list.find((a) => a.id === id);
+  if (!target) return;
+
+  document.getElementById('atm-editing-id').value = target.id;
+  document.getElementById('atm-date').value = target.date || getTodayDateStr();
+  const typeEl = document.getElementById('atm-type');
+  if (typeEl) typeEl.value = target.type || 'withdraw';
+  document.getElementById('atm-bank').value = target.bank || '';
+  document.getElementById('atm-amount').value = target.amount || '';
+  document.getElementById('atm-fee').value = target.fee || '';
+  document.getElementById('atm-memo').value = target.memo || '';
+
+  const titleEl = document.getElementById('atm-form-title');
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-pen text-brand-600 mr-1.5"></i>ATM利用履歴を編集中 (${escapeHtml(target.bank)})`;
+  const submitBtn = document.getElementById('atm-submit-btn');
+  if (submitBtn) submitBtn.textContent = '変更を保存する';
+  const cancelBtn = document.getElementById('atm-cancel-edit-btn');
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+}
+
+function cancelEditAtmEntry() {
+  const idEl = document.getElementById('atm-editing-id');
+  if (idEl) idEl.value = '';
+  const dateEl = document.getElementById('atm-date');
+  if (dateEl) dateEl.value = getTodayDateStr();
+  const bankEl = document.getElementById('atm-bank');
+  if (bankEl) bankEl.value = '';
+  const amtEl = document.getElementById('atm-amount');
+  if (amtEl) amtEl.value = '';
+  const feeEl = document.getElementById('atm-fee');
+  if (feeEl) feeEl.value = '';
+  const memoEl = document.getElementById('atm-memo');
+  if (memoEl) memoEl.value = '';
+
+  const titleEl = document.getElementById('atm-form-title');
+  if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-building-columns text-brand-600 mr-1.5"></i>ATM利用履歴を登録`;
+  const submitBtn = document.getElementById('atm-submit-btn');
+  if (submitBtn) submitBtn.textContent = 'ATM履歴を登録';
+  const cancelBtn = document.getElementById('atm-cancel-edit-btn');
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+}
+
+function deleteAtmEntry(id) {
+  if (!Array.isArray(extraFinanceState.atmHistory)) return;
+  extraFinanceState.atmHistory = extraFinanceState.atmHistory.filter((a) => a.id !== id);
+  if (document.getElementById('atm-editing-id')?.value === id) {
+    cancelEditAtmEntry();
+  }
   saveExtraFinanceState();
-  renderIncomeList();
+  renderAtmList();
   updateBankAndBudgetUI();
-  showToast('収入明細を削除しました');
+  showToast('ATM履歴を削除しました');
 }
 
-function renderIncomeList() {
-  const box = document.getElementById('income-list-container');
+function renderAtmList() {
+  const box = document.getElementById('atm-list-container');
   if (!box) return;
-  if (extraFinanceState.incomes.length === 0) {
-    box.innerHTML = `<div class="p-4 text-center text-slate-400">収入データがありません</div>`;
+  const list = Array.isArray(extraFinanceState.atmHistory) ? extraFinanceState.atmHistory : [];
+  if (list.length === 0) {
+    box.innerHTML = `<div class="p-4 text-center text-slate-400">ATM利用履歴がありません</div>`;
     return;
   }
-  box.innerHTML = extraFinanceState.incomes.slice(0, 30).map((i) => `
-    <div class="flex items-center justify-between px-3.5 py-2.5 bg-white">
-      <div>
-        <span class="text-slate-400 mr-2">${escapeHtml(i.date)}</span>
-        <span class="font-bold text-slate-800">${escapeHtml(i.type)}</span>
-      </div>
-      <div class="flex items-center gap-2.5">
-        <span class="font-bold text-emerald-600">+¥${Number(i.amount).toLocaleString()}</span>
-        <button type="button" onclick="deleteIncomeEntry('${escapeAttr(i.id)}')" class="text-rose-500 px-1"><i class="fa-solid fa-trash"></i></button>
-      </div>
-    </div>`).join('');
-}
-
-function addFixedCostMaster() {
-  const name = sanitizeText(document.getElementById('fix-name').value, 60);
-  const amount = Math.round(Number(document.getElementById('fix-amount').value) || 0);
-  const day = Math.min(31, Math.max(1, Number(document.getElementById('fix-day').value) || 25));
-  const majorId = document.getElementById('fix-major').value || appState.categories[0]?.id;
-  const maj = appState.categories.find((c) => c.id === majorId) || appState.categories[0];
-  if (!name || amount <= 0) {
-    showToast('項目名と金額を入力してください', 'error');
-    return;
-  }
-  extraFinanceState.fixedCosts.push({
-    id: uid('fix'),
-    name,
-    amount,
-    day,
-    payment: '口座振替',
-    majorId: maj.id,
-    mediumId: maj.mediums[0]?.id || '',
-    minorId: maj.mediums[0]?.minors[0]?.id || ''
-  });
-  document.getElementById('fix-name').value = '';
-  document.getElementById('fix-amount').value = '';
-  saveExtraFinanceState();
-  renderFixedCostList();
-  showToast('固定費マスタに追加しました');
-}
-
-function deleteFixedCostMaster(id) {
-  extraFinanceState.fixedCosts = extraFinanceState.fixedCosts.filter((f) => f.id !== id);
-  saveExtraFinanceState();
-  renderFixedCostList();
-}
-
-function renderFixedCostList() {
-  const box = document.getElementById('fixed-cost-list-container');
-  if (!box) return;
-  box.innerHTML = extraFinanceState.fixedCosts.map((f) => {
-    const dayLabel = Number(f.day) >= 31 ? '毎月末日' : `毎月${f.day}日`;
-    const preview = resolveBankDebitDate(currentMonth, f.day);
-    const previewBadge = preview.isShifted
-      ? `<span class="text-[10px] text-amber-600 font-bold ml-1">(${currentMonth.slice(5)}月予定: ${preview.scheduledDate.slice(5)}→翌営業日 ${preview.actualDate.slice(5)})</span>`
-      : `<span class="text-[10px] text-slate-400 ml-1">(${currentMonth.slice(5)}月引落日: ${preview.actualDate.slice(5)})</span>`;
+  const typeLabelMap = { withdraw: '引き出し', deposit: '預け入れ', transfer: '振込' };
+  const badgeColorMap = {
+    withdraw: 'bg-amber-50 text-amber-700',
+    deposit: 'bg-emerald-50 text-emerald-700',
+    transfer: 'bg-indigo-50 text-indigo-700'
+  };
+  box.innerHTML = list.slice(0, 50).map((a) => {
+    const tLabel = typeLabelMap[a.type] || '引き出し';
+    const bColor = badgeColorMap[a.type] || 'bg-slate-100 text-slate-700';
+    const sign = a.type === 'deposit' ? '+' : '-';
+    const amtColor = a.type === 'deposit' ? 'text-emerald-600' : 'text-slate-800';
+    const feeText = Number(a.fee) > 0 ? `<div class="text-[10px] text-rose-500">手数料 -¥${Number(a.fee).toLocaleString()}</div>` : '';
     return `
-    <div class="flex items-center justify-between px-3.5 py-2.5 bg-white">
-      <div>
-        <div class="font-bold text-slate-800">${escapeHtml(f.name)}</div>
-        <div class="text-[11px] text-slate-400">${dayLabel} / ${escapeHtml(f.payment)}${previewBadge}</div>
-      </div>
-      <div class="flex items-center gap-2.5">
-        <span class="font-bold text-slate-800">¥${Number(f.amount).toLocaleString()}</span>
-        <button type="button" onclick="deleteFixedCostMaster('${escapeAttr(f.id)}')" class="text-rose-500 px-1"><i class="fa-solid fa-trash"></i></button>
-      </div>
-    </div>`;
+      <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-slate-400 text-[11px]">${escapeHtml(a.date)}</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${bColor}">${tLabel}</span>
+            <span class="font-bold text-slate-800 truncate">${escapeHtml(a.bank)}</span>
+          </div>
+          ${a.memo ? `<div class="text-[10px] text-slate-400 mt-0.5 truncate">${escapeHtml(a.memo)}</div>` : ''}
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="text-right">
+            <div class="font-bold ${amtColor}">${sign}¥${Number(a.amount || 0).toLocaleString()}</div>
+            ${feeText}
+          </div>
+          <button type="button" onclick="startEditAtmEntry('${escapeAttr(a.id)}')" class="text-brand-600 px-1" title="編集"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" onclick="deleteAtmEntry('${escapeAttr(a.id)}')" class="text-rose-500 px-1" title="削除"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      </div>`;
   }).join('');
 }
 
@@ -3006,6 +3105,209 @@ function postFixedCostsForSelectedMonth() {
   } else {
     showToast(`${currentMonth} 分の固定費はすでに記帳済みです`, 'info');
   }
+}
+
+function addIncomeEntry() {
+  const editingId = (document.getElementById('inc-editing-id')?.value || '').trim();
+  const date = sanitizeDate(document.getElementById('inc-date')?.value, getTodayDateStr());
+  const type = sanitizeText(document.getElementById('inc-type')?.value, 40, '給料');
+  const amount = Math.max(0, Math.round(Number(document.getElementById('inc-amount')?.value) || 0));
+  if (amount <= 0) {
+    showToast('入金額を1円以上で入力してください', 'error');
+    return;
+  }
+  if (editingId) {
+    const target = extraFinanceState.incomes.find((i) => i.id === editingId);
+    if (target) {
+      target.date = date;
+      target.type = type;
+      target.amount = amount;
+      showToast(`収入（${type} ¥${amount.toLocaleString()}）を更新しました`);
+    }
+    cancelEditIncomeEntry();
+  } else {
+    extraFinanceState.incomes.unshift({ id: uid('inc'), date, type, amount });
+    document.getElementById('inc-amount').value = '';
+    showToast(`収入（${type} ¥${amount.toLocaleString()}）を登録しました`);
+  }
+  saveExtraFinanceState();
+  renderIncomeList();
+  updateBankAndBudgetUI();
+}
+
+function startEditIncomeEntry(id) {
+  const target = extraFinanceState.incomes.find((i) => i.id === id);
+  if (!target) return;
+  document.getElementById('inc-editing-id').value = target.id;
+  document.getElementById('inc-date').value = target.date || getTodayDateStr();
+  const typeEl = document.getElementById('inc-type');
+  if (typeEl) typeEl.value = target.type || '給料';
+  document.getElementById('inc-amount').value = target.amount || '';
+
+  const titleEl = document.getElementById('inc-form-title');
+  if (titleEl) titleEl.textContent = `収入の編集中 (${target.date} ${target.type})`;
+  const submitBtn = document.getElementById('inc-submit-btn');
+  if (submitBtn) submitBtn.textContent = '変更を保存';
+  const cancelBtn = document.getElementById('inc-cancel-edit-btn');
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+}
+
+function cancelEditIncomeEntry() {
+  const idEl = document.getElementById('inc-editing-id');
+  if (idEl) idEl.value = '';
+  const amtEl = document.getElementById('inc-amount');
+  if (amtEl) amtEl.value = '';
+  const dateEl = document.getElementById('inc-date');
+  if (dateEl) dateEl.value = getTodayDateStr();
+  const titleEl = document.getElementById('inc-form-title');
+  if (titleEl) titleEl.textContent = '収入の新規登録';
+  const submitBtn = document.getElementById('inc-submit-btn');
+  if (submitBtn) submitBtn.textContent = '収入を登録';
+  const cancelBtn = document.getElementById('inc-cancel-edit-btn');
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+}
+
+function deleteIncomeEntry(id) {
+  extraFinanceState.incomes = extraFinanceState.incomes.filter((i) => i.id !== id);
+  if (document.getElementById('inc-editing-id')?.value === id) {
+    cancelEditIncomeEntry();
+  }
+  saveExtraFinanceState();
+  renderIncomeList();
+  updateBankAndBudgetUI();
+  showToast('収入履歴を削除しました');
+}
+
+function renderIncomeList() {
+  const box = document.getElementById('income-list-container');
+  if (!box) return;
+  if (!Array.isArray(extraFinanceState.incomes) || extraFinanceState.incomes.length === 0) {
+    box.innerHTML = `<div class="p-4 text-center text-slate-400">収入データがありません</div>`;
+    return;
+  }
+  box.innerHTML = extraFinanceState.incomes.slice(0, 50).map((i) => `
+    <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white">
+      <div class="min-w-0">
+        <span class="text-slate-400 text-[11px] mr-2">${escapeHtml(i.date)}</span>
+        <span class="font-bold text-slate-800">${escapeHtml(i.type)}</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="font-bold text-emerald-600">+¥${Number(i.amount || 0).toLocaleString()}</span>
+        <button type="button" onclick="startEditIncomeEntry('${escapeAttr(i.id)}')" class="text-brand-600 px-1" title="編集"><i class="fa-solid fa-pen"></i></button>
+        <button type="button" onclick="deleteIncomeEntry('${escapeAttr(i.id)}')" class="text-rose-500 px-1" title="削除"><i class="fa-solid fa-trash"></i></button>
+      </div>
+    </div>`).join('');
+}
+
+function addFixedCostMaster() {
+  const editingId = (document.getElementById('fix-editing-id')?.value || '').trim();
+  const name = sanitizeText(document.getElementById('fix-name')?.value, 60);
+  const amount = Math.max(0, Math.round(Number(document.getElementById('fix-amount')?.value) || 0));
+  const day = Number(document.getElementById('fix-day')?.value) || 25;
+  const majorId = document.getElementById('fix-major')?.value || appState.categories[0]?.id || '';
+  if (!name || amount <= 0) {
+    showToast('項目名と金額を入力してください', 'error');
+    return;
+  }
+  const maj = appState.categories.find((c) => c.id === majorId);
+  const mediumId = maj?.mediums[0]?.id || '';
+  const minorId = maj?.mediums[0]?.minors[0]?.id || '';
+
+  if (editingId) {
+    const target = extraFinanceState.fixedCosts.find((f) => f.id === editingId);
+    if (target) {
+      target.name = name;
+      target.amount = amount;
+      target.day = day;
+      target.majorId = majorId;
+      target.mediumId = mediumId;
+      target.minorId = minorId;
+      showToast(`固定費「${name}」を更新しました`);
+    }
+    cancelEditFixedCostMaster();
+  } else {
+    extraFinanceState.fixedCosts.push({
+      id: uid('fix'),
+      name,
+      amount,
+      day,
+      payment: '口座振替',
+      majorId,
+      mediumId,
+      minorId
+    });
+    document.getElementById('fix-name').value = '';
+    document.getElementById('fix-amount').value = '';
+    showToast(`固定費「${name}」をマスタに追加しました`);
+  }
+  saveExtraFinanceState();
+  renderFixedCostList();
+}
+
+function startEditFixedCostMaster(id) {
+  const target = extraFinanceState.fixedCosts.find((f) => f.id === id);
+  if (!target) return;
+  document.getElementById('fix-editing-id').value = target.id;
+  document.getElementById('fix-name').value = target.name;
+  document.getElementById('fix-amount').value = target.amount;
+  document.getElementById('fix-day').value = String(Number(target.day) >= 31 ? 31 : target.day);
+  document.getElementById('fix-major').value = target.majorId || appState.categories[0]?.id || '';
+
+  const titleEl = document.getElementById('fix-form-title');
+  if (titleEl) titleEl.textContent = `固定費マスタ編集中 (${target.name})`;
+  const submitBtn = document.getElementById('fix-submit-btn');
+  if (submitBtn) submitBtn.textContent = '変更を保存する';
+  const cancelBtn = document.getElementById('fix-cancel-edit-btn');
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+}
+
+function cancelEditFixedCostMaster() {
+  const idEl = document.getElementById('fix-editing-id');
+  if (idEl) idEl.value = '';
+  const nameEl = document.getElementById('fix-name');
+  if (nameEl) nameEl.value = '';
+  const amtEl = document.getElementById('fix-amount');
+  if (amtEl) amtEl.value = '';
+  const titleEl = document.getElementById('fix-form-title');
+  if (titleEl) titleEl.textContent = '固定費マスタ新規追加';
+  const submitBtn = document.getElementById('fix-submit-btn');
+  if (submitBtn) submitBtn.textContent = '固定費マスタに追加';
+  const cancelBtn = document.getElementById('fix-cancel-edit-btn');
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+}
+
+function deleteFixedCostMaster(id) {
+  extraFinanceState.fixedCosts = extraFinanceState.fixedCosts.filter((f) => f.id !== id);
+  if (document.getElementById('fix-editing-id')?.value === id) {
+    cancelEditFixedCostMaster();
+  }
+  saveExtraFinanceState();
+  renderFixedCostList();
+  showToast('固定費マスタから削除しました');
+}
+
+function renderFixedCostList() {
+  const box = document.getElementById('fixed-cost-list-container');
+  if (!box) return;
+  if (!Array.isArray(extraFinanceState.fixedCosts) || extraFinanceState.fixedCosts.length === 0) {
+    box.innerHTML = `<div class="p-4 text-center text-slate-400">固定費マスタが登録されていません</div>`;
+    return;
+  }
+  box.innerHTML = extraFinanceState.fixedCosts.map((f) => {
+    const dayLabel = Number(f.day) >= 31 ? '末日' : `${f.day}日`;
+    return `
+      <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white">
+        <div class="min-w-0">
+          <div class="font-bold text-slate-800 truncate">${escapeHtml(f.name)}</div>
+          <div class="text-[10px] text-slate-400">毎月${dayLabel}引落</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="font-bold text-slate-800">¥${Number(f.amount || 0).toLocaleString()}</span>
+          <button type="button" onclick="startEditFixedCostMaster('${escapeAttr(f.id)}')" class="text-brand-600 px-1" title="編集"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" onclick="deleteFixedCostMaster('${escapeAttr(f.id)}')" class="text-rose-500 px-1" title="削除"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      </div>`;
+  }).join('');
 }
 
 async function importCreditCardStatementWithAI() {
