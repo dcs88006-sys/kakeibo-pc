@@ -3648,11 +3648,17 @@ async function pushToCloudSyncSilent() {
 async function pushToCloudSyncManual() {
   const url = (document.getElementById('gas-sync-url-input').value || '').trim();
   const autoSync = document.getElementById('gas-auto-sync-check').checked;
-  localStorage.setItem(CLOUD_SYNC_STORAGE, JSON.stringify({ url, autoSync }));
   if (!url) {
     showToast('GAS ウェブアプリURLを入力してください', 'error');
     return;
   }
+  const ok = await showConfirm(
+    'クラウドへ送信・保存の確認',
+    '現在の端末の家計簿データでクラウド（Googleスプレッドシート）のデータを上書き保存しますか？'
+  );
+  if (!ok) return;
+
+  localStorage.setItem(CLOUD_SYNC_STORAGE, JSON.stringify({ url, autoSync }));
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -3678,6 +3684,12 @@ async function pullFromCloudSync() {
     showToast('GAS ウェブアプリURLを入力してください', 'error');
     return;
   }
+  const ok = await showConfirm(
+    'クラウドから取得の確認',
+    'クラウド（Googleスプレッドシート）の最新データを取得し、現在の端末のデータを上書きしますか？'
+  );
+  if (!ok) return;
+
   try {
     const res = await fetch(`${url}?action=pull&t=${Date.now()}`);
     const json = await res.json();
