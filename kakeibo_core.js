@@ -3671,6 +3671,13 @@ async function pushToCloudSyncManual() {
       })
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // GAS側のレスポンス本文を確認し、内部エラーがあれば画面に通知する
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) {}
+    if (json && json.status === 'error') {
+      throw new Error(json.message || 'GAS側でエラーが発生しました');
+    }
     closeExtModal('cloud-sync-modal');
     showToast('クラウドへデータを同期送信しました');
   } catch (e) {
