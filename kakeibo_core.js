@@ -2359,8 +2359,10 @@ function loadExtraFinanceState() {
         bank: {
           baseBalance: Number(p?.bank?.baseBalance) || 350000,
           baseDate: sanitizeDate(p?.bank?.baseDate, getTodayDateStr()),
-          cardClosingDay: Math.min(31, Math.max(1, Number(p?.bank?.cardClosingDay) || 15)),
-          cardDebitDay: Math.min(31, Math.max(1, Number(p?.bank?.cardDebitDay) || 10))
+          cardClosingDay: Math.min(31, Math.max(1, Number(p?.bank?.cardClosingDay) || 2)),
+          cardDebitDay: Math.min(31, Math.max(1, Number(p?.bank?.cardDebitDay) || 2)),
+          cardReserveNextMonth: p?.bank?.cardReserveNextMonth !== false,
+          cardRules: (p?.bank?.cardRules && typeof p.bank.cardRules === 'object') ? p.bank.cardRules : {}
         },
         incomes: Array.isArray(p?.incomes) ? p.incomes : [],
         fixedCosts: Array.isArray(p?.fixedCosts) && p.fixedCosts.length > 0 ? p.fixedCosts : [
@@ -2380,7 +2382,7 @@ function loadExtraFinanceState() {
     }
   } catch (e) {}
   return {
-    bank: { baseBalance: 350000, baseDate: getTodayDateStr(), cardClosingDay: 15, cardDebitDay: 10 },
+    bank: { baseBalance: 350000, baseDate: getTodayDateStr(), cardClosingDay: 2, cardDebitDay: 2, cardReserveNextMonth: true, cardRules: {} },
     incomes: [],
     fixedCosts: [
       { id: 'fix_1', name: '生命保険料', amount: 12000, day: 27, payment: '口座振替', majorId: 'cat_medical', mediumId: 'med_hospital', minorId: 'min_clinic' },
@@ -2401,6 +2403,11 @@ function saveExtraFinanceState(triggerSync = true) {
 function isCreditCardPayment(paymentName) {
   const p = String(paymentName || '').toLowerCase();
   return p.includes('クレジット') || p.includes('カード') || p.includes('credit');
+}
+
+function isCashPayment(paymentName) {
+  const p = String(paymentName || '').toLowerCase();
+  return p.includes('現金') || p.includes('cash');
 }
 
 // =========================================================================
@@ -2551,6 +2558,26 @@ function calcCardDebitMonth(purchaseDateStr, closingDay = 15) {
 }
 
 /**
+ * 支払方法（カード名）ごとの締日・引落日・翌月引当設定を取得する
+ */
+function getCardRuleForPayment(paymentName) {
+  const rules = extraFinanceState.bank.cardRules || {};
+  const specific = rules[paymentName];
+  if (specific && typeof specific === 'object') {
+    return {
+      closingDay: Math.min(31, Math.max(1, Number(specific.closingDay) || 2)),
+      debitDay: Math.min(31, Math.max(1, Number(specific.debitDay) || 2)),
+      reserveNextMonth: specific.reserveNextMonth !== false
+    };
+  }
+  return {
+    closingDay: Math.min(31, Math.max(1, Number(extraFinanceState.bank.cardClosingDay) || 2)),
+    debitDay: Math.min(31, Math.max(1, Number(extraFinanceState.bank.cardDebitDay) || 2)),
+    reserveNextMonth: extraFinanceState.bank.cardReserveNextMonth !== false
+  };
+}
+
+/**
  * クレジットカード利用日から、締日・引落日（月末/うるう年対応）・銀行休業日（翌営業日繰越）を考慮した
  * 実際の口座引落日(YYYY-MM-DD)と引落年月(YYYY-MM)を返す
  */
@@ -2566,48 +2593,59 @@ function calcCardActualDebitInfo(purchaseDateStr, closingDay = 15, debitDay = 10
   };
 }
 
+function getNextYearMonthStr(yearMonthStr) {
+  const [y, m] = yearMonthStr.split('-').map(Number);
+  const dt = new Date(y, m, 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+}
+
 function updateBankAndBudgetUI() {
   const baseBal = Number(extraFinanceState.bank.baseBalance) || 0;
   const baseDate = extraFinanceState.bank.baseDate || '2000-01-01';
-  const closingDay = Number(extraFinanceState.bank.cardClosingDay) || 15;
-  const debitDay = Number(extraFinanceState.bank.cardDebitDay) || 10;
+  const nextMonth = getNextYearMonthStr(currentMonth);
 
   const monthlyIncomes = extraFinanceState.incomes.filter((inc) => String(inc.date || '').startsWith(currentMonth));
   const monthIncomeSum = monthlyIncomes.reduce((acc, i) => acc + (Number(i.amount) || 0), 0);
 
-  let directCashOutAfterBase = 0;
-  let cardDebitThisMonth = 0;
-  let allIncomeAfterBase = 0;
-
-  for (const inc of extraFinanceState.incomes) {
-    if (inc.date >= baseDate) allIncomeAfterBase += Number(inc.amount) || 0;
-  }
+  let nonCardOutThisMonth = 0;
+  let cardDebitReservedForThisMonth = 0;
 
   // ATM利用履歴をメイン口座予測残高に反映（引き出しは支出集計と二重計上せず残高のみ増減）
-  let atmNetAfterBase = 0;
+  let atmNetThisMonth = 0;
   for (const atm of extraFinanceState.atmHistory || []) {
-    if (!atm.date || atm.date < baseDate) continue;
+    if (!atm.date || !String(atm.date).startsWith(currentMonth)) continue;
     const amt = Number(atm.amount) || 0;
     const fee = Number(atm.fee) || 0;
     if (atm.type === 'deposit') {
-      atmNetAfterBase += amt - fee;
+      atmNetThisMonth += amt - fee;
     } else {
-      atmNetAfterBase -= amt + fee;
+      atmNetThisMonth -= amt + fee;
     }
   }
 
   for (const rec of appState.receipts) {
     const recSum = (rec.items || []).reduce((a, i) => a + (Number(i.price) || 0), 0);
     if (isCreditCardPayment(rec.payment)) {
-      const debitInfo = calcCardActualDebitInfo(rec.date, closingDay, debitDay);
-      if (debitInfo.actualMonth === currentMonth) cardDebitThisMonth += recSum;
-      if (debitInfo.actualDate >= baseDate) directCashOutAfterBase += recSum;
+      const rule = getCardRuleForPayment(rec.payment);
+      const debitInfo = calcCardActualDebitInfo(rec.date, rule.closingDay, rule.debitDay);
+      // 翌月引当（例：11/3〜12/2利用→翌年1/2引落を12月残高から差し引く）が有効なら翌月引落分を当月引当額に含める
+      const targetDebitMonth = rule.reserveNextMonth ? nextMonth : currentMonth;
+      if (debitInfo.baseDebitMonth === targetDebitMonth) {
+        cardDebitReservedForThisMonth += recSum;
+      }
+    } else if (isCashPayment(rec.payment)) {
+      // 現金払いはATM引き出し時点で口座残高から減算済みのため、二重引きを防ぐため除外する
+      continue;
     } else {
-      if (rec.date >= baseDate) directCashOutAfterBase += recSum;
+      // 口座振替・固定費・デビットカード等（口座から直接引き落とされるもの）は当月出金として計上
+      if (String(rec.date || '').startsWith(currentMonth) && rec.date >= baseDate) {
+        nonCardOutThisMonth += recSum;
+      }
     }
   }
 
-  const projected = baseBal + allIncomeAfterBase + atmNetAfterBase - directCashOutAfterBase;
+  // 計算式: (基準残高 + 当月収入 + 当月ATM純増減) - (当月口座振替・固定費等 + 当月引当のクレカ引落額)
+  const projected = baseBal + monthIncomeSum + atmNetThisMonth - (nonCardOutThisMonth + cardDebitReservedForThisMonth);
   const projEl = document.getElementById('bank-projected-balance');
   if (projEl) {
     projEl.textContent = projected < 0 ? `-¥${Math.abs(projected).toLocaleString()}` : `¥${projected.toLocaleString()}`;
@@ -2620,9 +2658,10 @@ function updateBankAndBudgetUI() {
   if (incEl) incEl.textContent = `+¥${monthIncomeSum.toLocaleString()}`;
   const cardEl = document.getElementById('bank-card-debit-display');
   if (cardEl) {
-    const debitSample = resolveBankDebitDate(currentMonth, debitDay);
-    const shiftNote = debitSample.isShifted ? ` (${debitSample.actualDate.slice(5)}引落)` : '';
-    cardEl.textContent = `-¥${cardDebitThisMonth.toLocaleString()}${shiftNote}`;
+    const defaultDebitDay = Number(extraFinanceState.bank.cardDebitDay) || 2;
+    const debitSample = resolveBankDebitDate(nextMonth, defaultDebitDay);
+    const shiftNote = debitSample.isShifted ? ` (${debitSample.actualDate.slice(5)}引落)` : ` (${nextMonth.slice(5)}/${defaultDebitDay}引落)`;
+    cardEl.textContent = `-¥${cardDebitReservedForThisMonth.toLocaleString()}${shiftNote}`;
   }
 
   renderBudgetProgressBars();
@@ -2687,13 +2726,21 @@ function injectExtendedModals() {
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">クレカ締日 (31=末日)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">既定クレカ締日 (31=末日)</label>
             <input type="number" id="ext-card-closing" min="1" max="31" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">クレカ引落日 (31=末日)</label>
+            <label class="block text-xs font-bold text-slate-700 mb-1">既定クレカ引落日 (31=末日)</label>
             <input type="number" id="ext-card-debit" min="1" max="31" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl">
           </div>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+          <input type="checkbox" id="ext-card-reserve-next" class="rounded text-brand-600">
+          <span>翌月引落し分を当月の口座残高からあらかじめ差し引く</span>
+        </label>
+        <div id="ext-card-rules-section" class="pt-2 border-t border-slate-100 space-y-2">
+          <div class="text-xs font-bold text-slate-700">クレジットカード別の個別設定（複数社対応）</div>
+          <div id="ext-card-rules-container" class="space-y-2 max-h-40 overflow-y-auto pr-1"></div>
         </div>
         <p class="text-[11px] text-slate-500 leading-relaxed">
           ※「31」を指定すると毎月の末日（うるう年の2月29日含む）として計算され、土日・祝日・年末年始に当たる場合は自動的に翌営業日へ繰り越されます。
@@ -2872,8 +2919,56 @@ function openBankSettingsModal() {
   document.getElementById('ext-bank-date').value = extraFinanceState.bank.baseDate;
   document.getElementById('ext-card-closing').value = extraFinanceState.bank.cardClosingDay;
   document.getElementById('ext-card-debit').value = extraFinanceState.bank.cardDebitDay;
+  const reserveChk = document.getElementById('ext-card-reserve-next');
+  if (reserveChk) reserveChk.checked = extraFinanceState.bank.cardReserveNextMonth !== false;
+
+  const rulesContainer = document.getElementById('ext-card-rules-container');
+  if (rulesContainer) {
+    const cardPayments = appState.payments.filter((p) => isCreditCardPayment(p));
+    if (cardPayments.length === 0) {
+      rulesContainer.innerHTML = `<div class="text-[11px] text-slate-400">支払方法マスタにクレジットカードが登録されていません</div>`;
+    } else {
+      rulesContainer.innerHTML = cardPayments.map((pay) => {
+        const rule = getCardRuleForPayment(pay);
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]" data-card-rule-pay="${escapeAttr(pay)}">
+            <div class="font-bold text-slate-800">${escapeHtml(pay)}</div>
+            <div class="grid grid-cols-3 gap-1.5 items-center">
+              <label class="flex items-center gap-1">締日 <input type="number" data-field="closingDay" min="1" max="31" value="${rule.closingDay}" class="w-12 px-1.5 py-1 border border-slate-300 rounded bg-white text-right"></label>
+              <label class="flex items-center gap-1">引落 <input type="number" data-field="debitDay" min="1" max="31" value="${rule.debitDay}" class="w-12 px-1.5 py-1 border border-slate-300 rounded bg-white text-right"></label>
+              <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" data-field="reserveNextMonth" ${rule.reserveNextMonth ? 'checked' : ''} class="rounded text-brand-600">翌月引当</label>
+            </div>
+          </div>`;
+      }).join('');
+    }
+  }
+
   m.classList.remove('hidden');
   m.classList.add('flex');
+}
+
+function saveBankSettings() {
+  extraFinanceState.bank.baseBalance = Number(document.getElementById('ext-bank-balance').value) || 0;
+  extraFinanceState.bank.baseDate = sanitizeDate(document.getElementById('ext-bank-date').value, getTodayDateStr());
+  extraFinanceState.bank.cardClosingDay = Math.min(31, Math.max(1, Number(document.getElementById('ext-card-closing').value) || 2));
+  extraFinanceState.bank.cardDebitDay = Math.min(31, Math.max(1, Number(document.getElementById('ext-card-debit').value) || 2));
+  const reserveChk = document.getElementById('ext-card-reserve-next');
+  extraFinanceState.bank.cardReserveNextMonth = reserveChk ? reserveChk.checked : true;
+
+  const newRules = {};
+  document.querySelectorAll('[data-card-rule-pay]').forEach((row) => {
+    const pay = row.dataset.cardRulePay;
+    const closingDay = Math.min(31, Math.max(1, Number(row.querySelector('[data-field="closingDay"]')?.value) || 2));
+    const debitDay = Math.min(31, Math.max(1, Number(row.querySelector('[data-field="debitDay"]')?.value) || 2));
+    const reserveNextMonth = Boolean(row.querySelector('[data-field="reserveNextMonth"]')?.checked);
+    newRules[pay] = { closingDay, debitDay, reserveNextMonth };
+  });
+  extraFinanceState.bank.cardRules = newRules;
+
+  saveExtraFinanceState();
+  updateBankAndBudgetUI();
+  closeExtModal('bank-settings-modal');
+  showToast('口座・引落日・カード別ルールを保存しました');
 }
 
 function saveBankSettings() {
