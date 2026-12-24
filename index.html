@@ -325,6 +325,7 @@
               <i class="fa-solid fa-list-ul text-brand-600"></i>
               <h2 class="text-base font-bold text-slate-900">購入履歴・明細一覧</h2>
               <span id="history-count-badge" class="text-xs bg-brand-50 text-brand-700 font-bold px-2.5 py-0.5 rounded-full">0件</span>
+              <span id="history-total-badge" class="text-xs bg-emerald-50 text-emerald-700 font-bold px-2.5 py-0.5 rounded-full">合計 ¥0</span>
               <div class="flex items-center gap-1 ml-1">
                 <button type="button" onclick="expandAllReceipts(true)" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium transition">
                   全展開
@@ -830,6 +831,19 @@
       });
 
       document.getElementById('history-count-badge').textContent = `${filtered.length}件`;
+
+      const filteredTotal = filtered.reduce((acc, rec) => {
+        const items = filterMajor
+          ? (rec.items || []).filter((i) => i.majorId === filterMajor)
+          : (rec.items || []);
+        return acc + items.reduce((s, itm) => s + (Number(itm.price) || 0), 0);
+      }, 0);
+      const totalBadge = document.getElementById('history-total-badge');
+      if (totalBadge) {
+        totalBadge.textContent = filteredTotal < 0
+          ? `合計 -¥${Math.abs(filteredTotal).toLocaleString()}`
+          : `合計 ¥${filteredTotal.toLocaleString()}`;
+      }
 
       if (filtered.length === 0) {
         listEl.innerHTML = `<div class="p-10 text-center text-sm text-slate-400">該当する購入履歴がありません。</div>`;
