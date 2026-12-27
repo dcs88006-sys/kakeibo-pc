@@ -2415,6 +2415,10 @@ function isBankDirectDebitPayment(paymentName) {
   return p.includes('口座振替') || p.includes('振替') || p.includes('引落') || p.includes('デビット') || p.includes('固定費');
 }
 
+function isLeapYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+}
+
 function getDaysInMonth(year, month1to12) {
   if (month1to12 === 2) return isLeapYear(year) ? 29 : 28;
   if ([4, 6, 9, 11].includes(month1to12)) return 30;
