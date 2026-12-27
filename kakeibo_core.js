@@ -2410,11 +2410,9 @@ function isCashPayment(paymentName) {
   return p.includes('現金') || p.includes('cash');
 }
 
-// =========================================================================
-// 日本の銀行休業日判定（土日・祝日・振替休日・国民の休日・年末年始）＆ うるう年・月末計算
-// =========================================================================
-function isLeapYear(year) {
-  return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+function isBankDirectDebitPayment(paymentName) {
+  const p = String(paymentName || '').toLowerCase();
+  return p.includes('口座振替') || p.includes('振替') || p.includes('引落') || p.includes('デビット') || p.includes('固定費');
 }
 
 function getDaysInMonth(year, month1to12) {
@@ -2633,14 +2631,14 @@ function updateBankAndBudgetUI() {
       if (debitInfo.baseDebitMonth === targetDebitMonth) {
         cardDebitReservedForThisMonth += recSum;
       }
-    } else if (isCashPayment(rec.payment)) {
-      // 現金払いはATM引き出し時点で口座残高から減算済みのため、二重引きを防ぐため除外する
-      continue;
-    } else {
-      // 口座振替・固定費・デビットカード等（口座から直接引き落とされるもの）は当月出金として計上
-      if (String(rec.date || '').startsWith(currentMonth) && rec.date >= baseDate) {
+    } else if (isBankDirectDebitPayment(rec.payment)) {
+      // 口座振替・固定費・デビットカード等（口座から直接引き落とされるもの）は当月分をすべて計上
+      if (String(rec.date || '').startsWith(currentMonth)) {
         nonCardOutThisMonth += recSum;
       }
+    } else {
+      // 現金・PayPay・交通系IC等（口座から直接引落とされない支払い）は除外
+      continue;
     }
   }
 
