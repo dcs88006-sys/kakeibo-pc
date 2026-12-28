@@ -501,12 +501,6 @@ function setTodayMonth() {
   refreshDashboard();
 }
 
-function getMonthlyReceipts() {
-  return appState.receipts
-    .filter((r) => r.date.startsWith(currentMonth))
-    .sort((a, b) => b.date.localeCompare(a.date));
-}
-
 function computeMonthlyAggregation() {
   const monthlyReceipts = getMonthlyReceipts();
   let totalAmount = 0;
@@ -2415,6 +2409,70 @@ function isBankDirectDebitPayment(paymentName) {
   return p.includes('口座振替') || p.includes('振替') || p.includes('引落') || p.includes('デビット') || p.includes('固定費');
 }
 
+// 1) 集計対象月を返すヘルパー（budgetMonth が設定されていればそれを優先、なければ date の YYYY-MM）
+function getReceiptBudgetMonth(rec) {
+  if (rec && typeof rec.budgetMonth === 'string' && /^\d{4}-\d{2}$/.test(rec.budgetMonth)) {
+    return rec.budgetMonth;
+  }
+  return String(rec?.date || '').slice(0, 7);
+}
+
+// 2) sanitizeAppState の receipts ループ内を拡張（budgetMonth を保持）
+      const budgetMonth = (typeof rec.budgetMonth === 'string' && /^\d{4}-\d{2}$/.test(rec.budgetMonth))
+        ? rec.budgetMonth
+        : date.slice(0, 7);
+
+      receipts.push({
+        id: sanitizeText(rec.id, 60, uid('rec')),
+        date,
+        budgetMonth,
+        store,
+        payment,
+        memo: sanitizeText(rec.memo, MAX_MEMO_LEN, ''),
+        items
+      });
+
+// 3) getMonthlyReceipts() を「集計対象月 (budgetMonth)」ベースに変更
+function getMonthlyReceipts() {
+  return appState.receipts
+    .filter((r) => getReceiptBudgetMonth(r) === currentMonth)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// 4) postFixedCostsForSelectedMonth() で「実際の引落日 (date)」と「集計対象月 (budgetMonth)」を分離して記帳
+function postFixedCostsForSelectedMonth() {
+  let addedCount = 0;
+  for (const f of extraFinanceState.fixedCosts) {
+    const resolved = resolveBankDebitDate(currentMonth, f.day);
+    const date = resolved.actualDate;          // 通帳から実際にお金が動く日（翌営業日調整済）
+    const budgetMonth = currentMonth;          // いつの予算・生活費としてカウントするか
+    const memoNote = resolved.isShifted
+      ? `固定費一括記帳 (対象月:${budgetMonth} / 本来日:${resolved.scheduledDate}→翌営業日引落)`
+      : `固定費一括記帳 (対象月:${budgetMonth})`;
+    const already = appState.receipts.some(
+      (r) => getReceiptBudgetMonth(r) === budgetMonth && r.store === f.name && String(r.memo || '').startsWith('固定費一括記帳')
+    );
+    if (already) continue;
+    appState.receipts.unshift({
+      id: uid('rec'),
+      date,
+      budgetMonth,
+      store: f.name,
+      payment: f.payment || '口座振替',
+      memo: memoNote,
+      items: [{ id: uid('itm'), name: f.name, price: Number(f.amount), majorId: f.majorId, mediumId: f.mediumId, minorId: f.minorId }]
+    });
+    addedCount++;
+  }
+  if (addedCount > 0) {
+    saveAppState();
+    refreshDashboard();
+    showToast(`${currentMonth} 分の固定費 ${addedCount}件を記帳しました（引落日と集計対象月を分離）`);
+  } else {
+    showToast(`${currentMonth} 分の固定費はすでに記帳済みです`, 'info');
+  }
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
 }
@@ -3173,35 +3231,6 @@ function renderAtmList() {
         </div>
       </div>`;
   }).join('');
-}
-
-function postFixedCostsForSelectedMonth() {
-  let addedCount = 0;
-  for (const f of extraFinanceState.fixedCosts) {
-    const resolved = resolveBankDebitDate(currentMonth, f.day);
-    const date = resolved.actualDate;
-    const memoNote = resolved.isShifted
-      ? `固定費一括記帳 (本来日:${resolved.scheduledDate}→翌営業日引落)`
-      : '固定費一括記帳';
-    const already = appState.receipts.some((r) => r.date === date && r.store === f.name && String(r.memo || '').startsWith('固定費一括記帳'));
-    if (already) continue;
-    appState.receipts.unshift({
-      id: uid('rec'),
-      date,
-      store: f.name,
-      payment: f.payment || '口座振替',
-      memo: memoNote,
-      items: [{ id: uid('itm'), name: f.name, price: Number(f.amount), majorId: f.majorId, mediumId: f.mediumId, minorId: f.minorId }]
-    });
-    addedCount++;
-  }
-  if (addedCount > 0) {
-    saveAppState();
-    refreshDashboard();
-    showToast(`${currentMonth} 分の固定費 ${addedCount}件を営業日調整のうえ記帳しました`);
-  } else {
-    showToast(`${currentMonth} 分の固定費はすでに記帳済みです`, 'info');
-  }
 }
 
 function addIncomeEntry() {
